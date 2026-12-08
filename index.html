@@ -237,7 +237,7 @@ const FACES=['Smile','Grin','Cool','Wow','Wink'];
 const HATS=['No Hat','Cap','Beanie','Crown','Wizard Hat','Party Hat'];
 const ACCS=['None','Glasses','Shades','Backpack','Scarf'];
 const SWORD_STYLES=['Classic','Katana','Big Blade'];
-const SWORD_TIERS=[{name:'Wood',color:0xb5722f,dmg:1},{name:'Stone',color:0x9aa3ad,dmg:2},{name:'Iron',color:0xd7dde6,dmg:3},{name:'Gold',color:0xffd94d,dmg:4}];
+const SWORD_TIERS=[{name:'Wood',color:0xb5722f,dmg:1},{name:'Stone',color:0x9aa3ad,dmg:2},{name:'Iron',color:0xd7dde6,dmg:3},{name:'Gold',color:0xffd94d,dmg:4},{name:'Silver',color:0xdfe9f5,dmg:5}];
 </script>
 <script>
 /* ---------------- avatar factory ---------------- */
@@ -828,7 +828,7 @@ if(!S.inv) S.inv={dirt:0,stone:0,gold:0};
 if(!S.crafted) S.crafted={};
 const invPill=document.createElement('div'); invPill.className='pill'; invPill.id='invPill'; invPill.title='Materials: dirt, stone, gold';
 $('swordPill').after(invPill);
-function updateInv(){ invPill.textContent='🟤'+S.inv.dirt+' 🪨'+S.inv.stone+' 🟡'+S.inv.gold; }
+function updateInv(){ invPill.textContent='🟤'+S.inv.dirt+' 🪨'+S.inv.stone+' 🟠'+(S.inv.bronze||0)+' ⚪'+(S.inv.silver||0)+' 🟡'+S.inv.gold; }
 updateInv();
 const digPatches=[];
 function digPatch(x,z){
@@ -845,8 +845,10 @@ function digHere(){
   if(player.digCd>0) return; player.digCd=0.7;
   const p=digAtPlayer(); if(!p) return;
   p.digs--; const r=Math.random();
-  if(r<0.60){ const n=Math.random()<0.3?2:1; S.inv.dirt+=n; toast('⛏️ You dug up '+n+' dirt! 🟤',1100); }
-  else if(r<0.93){ S.inv.stone++; toast('⛏️ You dug up stone! 🪨',1100); }
+  if(r<0.50){ const n=Math.random()<0.3?2:1; S.inv.dirt+=n; toast('⛏️ You dug up '+n+' dirt! 🟤',1100); }
+  else if(r<0.78){ S.inv.stone++; toast('⛏️ You dug up stone! 🪨',1100); }
+  else if(r<0.90){ if(S.inv.bronze===undefined)S.inv.bronze=0; S.inv.bronze++; toast('⛏️ 🥉 BRONZE! You dug up bronze! 🟠',1800); }
+  else if(r<0.96){ if(S.inv.silver===undefined)S.inv.silver=0; S.inv.silver++; toast('⛏️ ✨ SILVER! You dug up silver! ⚪',2200); }
   else { S.inv.gold++; toast('⛏️ ✨ GOLD! You found gold! 🟡',2200); }
   S.stats.dug++; S.stats.deepest=Math.max(S.stats.deepest,1);
   if(p.digs<=0){ p.regen=60; p.disc.material=M(0x777777); p.disc2.material=M(0x666666); toast('That patch is dug out — it needs time to settle. ⏳',1800); }
@@ -863,11 +865,11 @@ const RECIPES=[
  {out:'path', cost:{dirt:3}}, {out:'fence', cost:{dirt:1,stone:1}}, {out:'plant', cost:{dirt:2,stone:1}},
  {out:'wall', cost:{stone:2}}, {out:'lamp', cost:{stone:2,gold:1}}, {out:'roof', cost:{stone:3,gold:1}},
 ];
-const MAT_ICON={dirt:'🟤 dirt',stone:'🪨 stone',gold:'🟡 gold'};
+const MAT_ICON={dirt:'🟤 dirt',stone:'🪨 stone',bronze:'🟠 bronze',silver:'⚪ silver',gold:'🟡 gold'};
 function costText(cost){ return Object.keys(cost).map(k=>cost[k]+' '+MAT_ICON[k]).join(' + '); }
 function canAfford(cost){ return Object.keys(cost).every(k=>S.inv[k]>=cost[k]); }
 function refreshCraft(){
-  $('craftInv').textContent='You have: '+S.inv.dirt+' 🟤 dirt · '+S.inv.stone+' 🪨 stone · '+S.inv.gold+' 🟡 gold';
+  $('craftInv').textContent='You have: '+S.inv.dirt+' 🟤 dirt · '+S.inv.stone+' 🪨 stone · '+(S.inv.bronze||0)+' 🟠 bronze · '+(S.inv.silver||0)+' ⚪ silver · '+S.inv.gold+' 🟡 gold';
   const wrap=$('craftRows'); wrap.innerHTML='';
   RECIPES.forEach(rc=>{ const def=PIECE_BY_ID[rc.out];
     const row=document.createElement('div'); row.className='crow';
@@ -988,6 +990,10 @@ function animate(){
       if(dp>1.9){ mvx=(player.x-n.x)/dp; mvz=(player.z-n.z)/dp; sp=3.3; }
       else { n.atkCd-=dt; if(n.atkCd<=0){ n.atkCd=1.15;
         if(player.shield>0){ toast('🛡️ Your shield blocks the hit!',900); }
+        else if(player.invuln<=0 && S.gear && S.gear.shieldCharges>0){ S.gear.shieldCharges--; if(window.__mmcGearPill) window.__mmcGearPill();
+          toast('🛡️ Your crafted shield blocks the hit! ('+S.gear.shieldCharges+' block'+(S.gear.shieldCharges===1?'':'s')+' left)',1100);
+          if(S.gear.shieldCharges<=0){ S.gear.hasShield=false; toast('💔 Your shield broke! Craft a new one at the ⛏️ Craft Bench.',2800); } saveGame(); }
+        else if(player.invuln<=0 && S.gear && S.gear.helmet && Math.random()<0.35){ toast('⛑️ Your helmet shrugs off the hit!',900); }
         else if(player.invuln<=0){ player.hp--; player.invuln=0.9; updateHUD();
           toast('💥 Ouch! A rival hit you! ('+player.hp+' hearts left)',1300);
           if(player.hp<=0){ player.hp=player.maxHp; player.x=6; player.z=12; player.heading=2.6; updateHUD();
@@ -1208,6 +1214,365 @@ function raceCheck(car){
   race.next = gi+1>=GATES.length? 0 : gi+1;
   toast('✔ Gate '+gi+'/'+GATES.length+'!',900); setGateColors();
 }
+</script>
+<script>
+/* =====================================================================
+   MINI MUSE CITY v2 — MMC_V2
+   Endless quests + a daily quest, 18 new build pieces, 3 helper
+   neighbors, bronze & silver materials, craftable armor + silver sword.
+   Everything here is additive: v1 saves load unchanged (new fields get
+   defaults), v1 share links still open, and nothing here sells anything.
+   ===================================================================== */
+window.MMC.version='MMC_V2';
+
+/* ---------------- v2 save defaults (append-only; v1 saves keep working) ---------------- */
+if(S.inv.bronze===undefined) S.inv.bronze=0;
+if(S.inv.silver===undefined) S.inv.silver=0;
+if(!S.gear) S.gear={hasShield:false, shieldCharges:0, helmet:false};
+if(S.questsDone===undefined) S.questsDone=0;
+if(S.quest===undefined) S.quest=null;
+if(!S.daily) S.daily={streak:0, lastDone:''};
+if(!S.helpers) S.helpers={};
+
+/* ---------------- 18 new build pieces ---------------- */
+const NEW_PIECES=[
+ {id:'bench', nm:'Park Bench', ic:'🛋️', price:8, tier:0},
+ {id:'swing', nm:'Swing Set', ic:'🎠', price:22, tier:0},
+ {id:'poolslide', nm:'Pool Slide', ic:'🌊', price:28, tier:0},
+ {id:'birdbath', nm:'Bird Bath', ic:'🐦', price:10, tier:0},
+ {id:'bridge', nm:'Bridge', ic:'🌉', price:16, tier:0},
+ {id:'garden', nm:'Garden Bed', ic:'🌻', price:6, tier:0},
+ {id:'mailbox', nm:'Mailbox', ic:'📬', price:9, tier:0},
+ {id:'tent', nm:'Tent', ic:'⛺', price:24, tier:0},
+ {id:'campfire', nm:'Campfire', ic:'🔥', price:12, tier:0},
+ {id:'arch', nm:'Rainbow Arch', ic:'🌈', price:14, tier:1},
+ {id:'flag', nm:'Flag', ic:'🚩', price:7, tier:1},
+ {id:'telescope', nm:'Telescope', ic:'🔭', price:18, tier:1},
+ {id:'statue', nm:'Statue', ic:'🗽', price:30, tier:1},
+ {id:'windmill', nm:'Windmill', ic:'🌬️', price:34, tier:1},
+ {id:'stall', nm:'Market Stall', ic:'🏪', price:26, tier:1},
+ {id:'treehouse', nm:'Treehouse', ic:'🛖', price:32, tier:1},
+ {id:'carport', nm:'Carport', ic:'🚙', price:28, tier:1},
+ {id:'picnic', nm:'Picnic Set', ic:'🧺', price:11, tier:1},
+];
+NEW_PIECES.forEach(p=>{ PIECES.push(p); PIECE_BY_ID[p.id]=p; });
+function cyl(rt,rb,h,c,x,y,z,parent,seg){ const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||8),M(c)); m.position.set(x,y,z); (parent||scene).add(m); return m; }
+function sph(r,c,x,y,z,parent){ const m=new THREE.Mesh(new THREE.SphereGeometry(r,8,7),M(c)); m.position.set(x,y,z); (parent||scene).add(m); return m; }
+const NEW_PIECE_MESH={
+ bench(g){ box(1.7,0.12,0.5,0x8a5a2b,0,0.45,0,g); box(1.7,0.5,0.1,0x8a5a2b,0,0.75,-0.24,g); box(0.12,0.45,0.45,0x5e3d1a,-0.7,0.22,0,g); box(0.12,0.45,0.45,0x5e3d1a,0.7,0.22,0,g); },
+ swing(g){ const p1=cyl(0.06,0.06,1.9,0x38b6ff,-0.85,0.95,0,g,6); p1.rotation.z=0.18; const p2=cyl(0.06,0.06,1.9,0x38b6ff,0.85,0.95,0,g,6); p2.rotation.z=-0.18; box(1.9,0.1,0.12,0xff5d5d,0,1.85,0,g); box(0.55,0.07,0.3,0xffd94d,0,0.75,0,g); const r1=cyl(0.02,0.02,1.0,0x333a55,-0.22,1.3,0,g,5), r2=cyl(0.02,0.02,1.0,0x333a55,0.22,1.3,0,g,5); },
+ poolslide(g){ box(1.7,0.3,1.7,0xe8ecf5,0,0.15,0,g); const w=box(1.35,0.08,1.35,0x38b6ff,0,0.32,0,g); w.material=M(0x38b6ff,0x0a2a44); const s=box(0.6,0.1,1.5,0x43d17c,0,0.95,-0.3,g); s.rotation.x=0.65; box(0.6,1.3,0.12,0x2b8a52,0,0.65,-0.95,g); box(0.5,0.08,0.5,0xffd94d,0,1.35,-0.95,g); },
+ birdbath(g){ cyl(0.14,0.24,0.75,0xb9c4de,0,0.37,0,g); cyl(0.5,0.34,0.18,0xb9c4de,0,0.82,0,g,10); cyl(0.4,0.4,0.05,0x54c6ff,0,0.9,0,g,10); sph(0.11,0xff7eb6,0.15,1.02,0.1,g); box(0.16,0.05,0.05,0xffa62b,0.26,1.0,0.1,g); },
+ bridge(g){ box(0.65,0.14,1.9,0x8a5a2b,-0.62,0.18,0,g).rotation.z=0.0; const a=box(0.7,0.14,1.9,0x9a6b42,-0.6,0.22,0,g); a.rotation.z=0.38; const b=box(0.7,0.14,1.9,0x9a6b42,0.6,0.22,0,g); b.rotation.z=-0.38; box(0.7,0.16,1.9,0xb5722f,0,0.42,0,g); box(0.08,0.5,1.9,0x6b4423,-0.9,0.45,0,g); box(0.08,0.5,1.9,0x6b4423,0.9,0.45,0,g); },
+ garden(g){ box(1.8,0.22,1.8,0x6b4423,0,0.11,0,g); box(1.6,0.06,1.6,0x4a2f16,0,0.24,0,g); const cols=[0xff5d5d,0xffd94d,0xff7eb6,0xffa62b]; for(let i=0;i<4;i++) for(let j=0;j<3;j++){ sph(0.13,0x43d17c,-0.6+i*0.4,0.36,-0.5+j*0.5,g); sph(0.08,cols[(i+j)%4],-0.6+i*0.4,0.48,-0.5+j*0.5,g); } },
+ mailbox(g){ box(0.14,0.95,0.14,0x8a5a2b,0,0.47,-0.2,g); box(0.55,0.45,0.85,0x38b6ff,0,1.12,0,g); box(0.57,0.1,0.87,0x1c7cb8,0,1.38,0,g); box(0.08,0.4,0.08,0xff5d5d,0.3,1.3,0.2,g); box(0.2,0.14,0.04,0xff5d5d,0.38,1.48,0.2,g); },
+ tent(g){ const l=box(0.08,1.65,1.85,0x43d17c,-0.52,0.72,0,g); l.rotation.z=0.62; const r=box(0.08,1.65,1.85,0x43d17c,0.52,0.72,0,g); r.rotation.z=-0.62; box(1.06,1.3,0.06,0x2b8a52,0,0.6,-0.9,g); const d=box(0.55,0.95,0.05,0x26306b,0,0.46,0.9,g); box(1.15,0.06,1.9,0xd9c9a3,0,0.03,0,g); },
+ campfire(g){ for(let i=0;i<7;i++){ const a=i/7*Math.PI*2; sph(0.15,0x8d99c9,Math.cos(a)*0.55,0.1,Math.sin(a)*0.55,g); } const l1=cyl(0.07,0.07,0.85,0x6b4423,0,0.14,0,g,6); l1.rotation.z=Math.PI/2; const l2=cyl(0.07,0.07,0.85,0x6b4423,0,0.14,0,g,6); l2.rotation.x=Math.PI/2; const f1=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.75,7),M(0xff7b2b,0x662200)); f1.position.y=0.55; g.add(f1); const f2=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.5,7),M(0xffd94d,0x665500)); f2.position.y=0.62; g.add(f2); },
+ arch(g){ box(0.18,1.6,0.18,0xff5d5d,-0.8,0.8,0,g); box(0.18,1.6,0.18,0x38b6ff,0.8,0.8,0,g); box(1.8,0.2,0.2,0xffd94d,0,1.68,0,g); sph(0.2,0x43d17c,-0.8,1.35,0.12,g); sph(0.2,0x43d17c,0.8,1.35,0.12,g); sph(0.16,0xff7eb6,0,1.85,0,g); },
+ flag(g){ cyl(0.045,0.045,2.3,0xcfd6e4,0,1.15,0,g,6); box(0.85,0.5,0.05,0xff5d5d,0.45,1.95,0,g); box(0.3,0.5,0.055,0xffffff,0.02,1.95,0,g); sph(0.08,0xffd94d,0,2.36,0,g); },
+ telescope(g){ const t1=cyl(0.04,0.04,1.0,0x333a55,-0.25,0.5,0,g,5); t1.rotation.z=0.35; const t2=cyl(0.04,0.04,1.0,0x333a55,0.25,0.5,0,g,5); t2.rotation.z=-0.35; const t3=cyl(0.04,0.04,1.0,0x333a55,0,0.5,0.25,g,5); t3.rotation.x=-0.35; const tube=cyl(0.11,0.14,1.15,0x7c4dff,0,1.25,0,g,8); tube.rotation.x=1.05; cyl(0.15,0.15,0.08,0xffd94d,0,1.62,0.3,g,8).rotation.x=1.05; },
+ statue(g){ box(1.0,0.55,1.0,0x9aa3ad,0,0.27,0,g); box(0.7,0.25,0.7,0xb9c4de,0,0.67,0,g); box(0.4,0.75,0.28,0x54c6ff,0,1.17,0,g); sph(0.21,0xffd94d,0,1.75,0,g); const arm=box(0.14,0.6,0.14,0x54c6ff,0.35,1.45,0,g); arm.rotation.z=-0.7; box(0.14,0.55,0.14,0x54c6ff,-0.28,1.1,0,g); },
+ windmill(g){ cyl(0.3,0.45,2.3,0xe8ecf5,0,1.15,0,g,8); box(0.5,0.5,0.5,0xd94f30,0,2.45,0,g); const hub=new THREE.Group(); hub.position.set(0,2.45,0.32); for(let i=0;i<4;i++){ const bl=box(0.16,1.05,0.04,0xffd94d,0,0.55,0,hub); const holder=new THREE.Group(); holder.rotation.z=i*Math.PI/2; holder.add(bl); hub.add(holder); } g.add(hub); box(0.4,0.7,0.05,0x8a5a2b,0,0.35,0.42,g); },
+ stall(g){ box(1.85,0.85,0.8,0xb5722f,0,0.43,0.25,g); [[-0.85,-0.35],[0.85,-0.35],[-0.85,0.75],[0.85,0.75]].forEach(p=>box(0.1,1.9,0.1,0x8a5a2b,p[0],0.95,p[1],g)); const c1=box(2.0,0.08,1.35,0xff5d5d,0,1.98,0.2,g); c1.rotation.x=0.12; const c2=box(2.0,0.08,0.5,0xffffff,0,2.06,0.2,g); c2.rotation.x=0.12; const goods=[0xff5d5d,0xffd94d,0x43d17c,0xff7eb6]; for(let i=0;i<4;i++) sph(0.14,goods[i],-0.6+i*0.4,0.98,0.25,g); },
+ treehouse(g){ cyl(0.22,0.3,1.3,0x8a5a2b,0,0.65,0,g,7); box(1.7,0.14,1.7,0x9a6b42,0,1.35,0,g); box(1.25,0.95,1.25,0xf0e0c0,0,1.9,0,g); const rf=new THREE.Mesh(new THREE.ConeGeometry(1.15,0.6,4),M(0xd94f30)); rf.position.y=2.68; rf.rotation.y=Math.PI/4; g.add(rf); box(0.45,0.6,0.06,0x54c6ff,-0.2,1.85,0.64,g); for(let i=0;i<3;i++) box(0.4,0.07,0.05,0x6b4423,0.3,0.3+i*0.35,0.28,g); sph(0.5,0x3f9142,0.55,2.6,-0.4,g); },
+ carport(g){ [[-0.85,-0.8],[0.85,-0.8],[-0.85,0.8],[0.85,0.8]].forEach(p=>box(0.12,1.6,0.12,0x5a679c,p[0],0.8,p[1],g)); box(2.0,0.12,2.0,0x9fb4d8,0,1.66,0,g); box(1.5,0.45,0.85,0xffd94d,0,0.45,0,g); box(0.85,0.4,0.78,0xbfe6ff,-0.05,0.85,0,g); },
+ picnic(g){ box(1.8,0.05,1.4,0xff5d5d,0,0.03,0,g); box(1.1,0.07,0.7,0xffffff,0,0.06,0,g); box(0.9,0.3,0.5,0x8a5a2b,-0.3,0.22,0,g); sph(0.1,0xff5d5d,0.35,0.18,0.15,g); sph(0.1,0xffd94d,0.5,0.18,-0.1,g); sph(0.09,0x43d17c,0.2,0.18,-0.2,g); const um=cyl(0.03,0.03,1.15,0x333a55,-0.55,0.6,-0.4,g,5); const top=new THREE.Mesh(new THREE.ConeGeometry(0.75,0.35,8),M(0xff7eb6)); top.position.set(-0.55,1.25,-0.4); g.add(top); },
+};
+const _buildPieceMeshV1=buildPieceMesh;
+buildPieceMesh=function(id){ if(NEW_PIECE_MESH[id]){ const g=new THREE.Group(); NEW_PIECE_MESH[id](g); return g; } return _buildPieceMeshV1(id); };
+/* new craftable pieces */
+RECIPES.push({out:'garden',cost:{dirt:3}},{out:'bench',cost:{dirt:2,stone:1}},{out:'campfire',cost:{stone:2,dirt:1}},{out:'mailbox',cost:{stone:1,bronze:1}},{out:'flag',cost:{dirt:1,bronze:1}});
+/* re-render the plot now that new piece ids exist (v2 saves + v2 share links) */
+renderPlot(activePlot);
+
+/* ---------------- v2 gear: pill, on-body visuals, craft rows ---------------- */
+const gearPill=document.createElement('div'); gearPill.id='gearPill';
+gearPill.style.cssText='position:fixed;left:8px;top:126px;z-index:21;background:rgba(20,26,52,.92);color:#fff;border:2px solid #c9803a;border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px;';
+gearPill.title='Your crafted gear'; document.body.append(gearPill);
+function updateGearPill(){ gearPill.textContent='Gear: '+(S.gear.hasShield?'🛡️ Shield ×'+S.gear.shieldCharges:'🛡️ —')+' · '+(S.gear.helmet?'⛑️ Helmet ✔':'⛑️ —')+(S.swordTier>=4?' · 🗡️ Silver':'');
+  gearPill.style.display=visitMode?'none':'block'; }
+window.__mmcGearPill=updateGearPill; updateGearPill();
+/* shield + helmet meshes ride on the player avatar (re-attached after avatar rebuilds) */
+const shieldMesh=new THREE.Group();
+{ const plate=box(0.12,0.72,0.56,0xc9803a,0,0,0,shieldMesh); box(0.06,0.6,0.44,0xe8a34f,-0.06,0,0,shieldMesh); sph(0.11,0xffd94d,-0.12,0,0,shieldMesh);
+  shieldMesh.position.set(0.58,1.02,0.05); }
+const helmetMesh=new THREE.Group();
+{ box(0.68,0.24,0.64,0x9aa3ad,0,0,0,helmetMesh); box(0.72,0.06,0.68,0x7d8794,0,-0.13,0,helmetMesh); box(0.1,0.18,0.6,0xc9803a,0,0.2,0,helmetMesh);
+  helmetMesh.position.set(0,2.08,0); }
+/* craft bench: gear + silver sword rows appended after the v1 rows */
+const _refreshCraftV1=refreshCraft;
+refreshCraft=function(){
+  _refreshCraftV1();
+  const wrap=$('craftRows');
+  const gearRow=(icon,label,sub,btnTxt,afford,fn)=>{
+    const row=document.createElement('div'); row.className='crow';
+    row.innerHTML='<div class="lab" style="width:44px;font-size:24px">'+icon+'</div><div class="val">'+label+'<br><small>'+sub+'</small></div>';
+    const b=document.createElement('button'); b.className='nav'; b.style.width='auto'; b.style.padding='0 12px'; b.textContent=btnTxt;
+    b.disabled=!afford; b.style.opacity=b.disabled?0.45:1;
+    b.onclick=()=>{ if(!afford) return; fn(); };
+    row.append(b); wrap.append(row); };
+  const pay=cost=>{ Object.keys(cost).forEach(k=>S.inv[k]-=cost[k]); updateInv(); saveGame(); refreshCraft(); };
+  if(S.gear.hasShield) gearRow('🛡️','Bronze Shield','Equipped · '+S.gear.shieldCharges+' blocks left · repair: 1 🪨 stone + 1 🟠 bronze','Repair', S.inv.stone>=1&&S.inv.bronze>=1&&S.gear.shieldCharges<3, ()=>{ S.gear.shieldCharges=3; pay({stone:1,bronze:1}); updateGearPill(); saveGame(); toast('🛡️ Shield repaired — 3 blocks ready!'); });
+  else gearRow('🛡️','Bronze Shield','Blocks 3 duel hits, then breaks · costs 2 🪨 stone + 2 🟠 bronze','Craft', S.inv.stone>=2&&S.inv.bronze>=2, ()=>{ S.gear.hasShield=true; S.gear.shieldCharges=3; pay({stone:2,bronze:2}); updateGearPill(); saveGame(); toast('🛡️ Shield crafted and equipped! It blocks duel hits.'); });
+  if(S.gear.helmet) gearRow('⛑️','Stone-Bronze Helmet','✔ Equipped · shrugs off about 1 in 3 hits','✔',false,()=>{});
+  else gearRow('⛑️','Stone-Bronze Helmet','Shrugs off about 1 in 3 duel hits · costs 2 🪨 stone + 1 🟠 bronze','Craft', S.inv.stone>=2&&S.inv.bronze>=1, ()=>{ S.gear.helmet=true; pay({stone:2,bronze:1}); updateGearPill(); saveGame(); toast('⛑️ Helmet crafted and equipped!'); });
+  if(S.swordTier>=4) gearRow('🗡️','Silver Sword','✔ Forged — the strongest blade in the city (5 damage!)','✔',false,()=>{});
+  else gearRow('🗡️','Forge Silver Sword','4 ⚪ silver · a moon-silver blade, stronger than gold (5 damage)','Forge', (S.inv.silver||0)>=4, ()=>{ pay({silver:4}); S.swordTier=4; refreshPlayerAvatar(); updateHUD(); saveGame(); refreshCraft(); toast('🗡️✨ You forged the SILVER SWORD! 5 damage per swing!'); });
+};
+window.MMC.openCraft=()=>{ refreshCraft(); $('craftPanel').style.display='flex'; };
+
+/* ---------------- v2 helpers: 3 named neighbors to meet ---------------- */
+function nameSprite(txt){
+  const c=document.createElement('canvas'); c.width=256; c.height=64; const g=c.getContext('2d');
+  g.font='900 30px Trebuchet MS'; g.textAlign='center'; g.textBaseline='middle';
+  g.lineWidth=7; g.strokeStyle='rgba(20,26,52,.85)'; g.strokeText(txt,128,34); g.fillStyle='#fff'; g.fillText(txt,128,34);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), transparent:true})); sp.scale.set(2.6,0.65,1); return sp;
+}
+const HELPERS=[];
+function addHelper(id,name,icon,blurb,line,cfg,x,z){
+  const mesh=makeAvatar(cfg,0); mesh.position.set(x,0,z); scene.add(mesh);
+  const npc={mesh,x,z,heading:Math.random()*7,duelist:false,hp:999,maxHp:4,state:'wander',wt:2,atkCd:0,respawn:0,home:{x,z},wave:0,helper:id,name,icon,blurb,line};
+  npcs.push(npc);
+  const tag=nameSprite(icon+' '+name); tag.position.set(x,2.62,z); scene.add(tag); npc.tag=tag;
+  HELPERS.push(npc); return npc;
+}
+/* names for the everyday wandering neighbors (quest givers & delivery targets) */
+const NEIGHBOR_NAMES=['Nia','Omar','Tess','Rudy','Lena','Hugo','Ivy','Sam','Mabel','Coco'];
+npcs.forEach((n,i)=>{ if(!n.duelist && !n.name) n.name=NEIGHBOR_NAMES[i%NEIGHBOR_NAMES.length]; });
+addHelper('pia','Pia','🌻','the gardener, always in the park','I grow the park\'s flowers! Dig patches near the park are my favorite — the soil there is full of surprises. Bring me things you dig up any time!',
+  {skin:2,hairStyle:2,hairColor:1,shirt:0,shirtColor:3,pantsColor:0,face:0,hat:0,acc:0,swordStyle:0},24,-30);
+addHelper('marco','Marco','🔧','the mechanic, keeps the city cars running','I keep every car in this city purring! The race gates start at the green ring south of here — finish a lap and you\'ll feel like a champion.',
+  {skin:3,hairStyle:0,hairColor:0,shirt:2,shirtColor:0,pantsColor:2,face:1,hat:1,acc:3,swordStyle:0},-3,9);
+addHelper('stella','Stella','🔭','the star watcher, near the park ramp','I watch the stars from the park ramp! Follow a ⭐ trail some day — the city hides little discoveries at the end of them.',
+  {skin:0,hairStyle:5,hairColor:5,shirt:1,shirtColor:5,pantsColor:1,face:2,hat:4,acc:1,swordStyle:0},23,-12);
+
+/* ---------------- v2 quest engine ---------------- */
+function todayStr(off){ const d=new Date(); if(off) d.setDate(d.getDate()+off);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dailyAvailable(){ return !visitMode && S.daily.lastDone!==todayStr() && !(S.quest&&S.quest.daily); }
+function hashStr(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function seededRng(seed){ let a=seed>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const QUEST_ITEMS=['a lunch box','a library book','a shiny parcel','a birthday card','a toolbox','a flower pot','a lost scarf','a snack basket','a paper kite','a music box'];
+const FETCH_SET=[{mat:'dirt',n:5},{mat:'dirt',n:6},{mat:'stone',n:4},{mat:'stone',n:5},{mat:'bronze',n:3},{mat:'silver',n:2},{mat:'gold',n:1},{mat:'gold',n:2}];
+const TRAIL_ROUTES=[
+ {name:'Plaza to the Park', pts:[[10,4],[16,-6],[22,-14],[27,-20],[29,-26],[33,-21]]},
+ {name:'The West Road Walk', pts:[[2,2],[-8,-2],[-18,-4],[-26,-2],[-34,-10],[-44,-4]]},
+ {name:'Park to the South Road', pts:[[24,-24],[20,-32],[12,-40],[2,-44],[0,-40],[0,-34]]},
+ {name:'Plaza to Your Plot', pts:[[2,14],[-6,18],[-12,22],[-16,25],[-20,26],[-24,28]]},
+];
+const RESCUE_SPOTS=[[30,-32],[10,24],[-20,-20],[40,20],[8,-20],[-30,40],[44,-30],[18,44]];
+const QUEST_TYPES=['deliver','fetch','build','trail','duel','race','rescue'];
+function countPieces(id){ return S.plot.filter(p=>p.t===id).length; }
+function giverPos(q){ if(!q||q.giverKind==='muse') return {x:musePlaza.position.x, z:musePlaza.position.z};
+  const n=npcs[q.giverIdx]; return n?{x:n.x,z:n.z}:{x:musePlaza.position.x,z:musePlaza.position.z}; }
+function nearGiver(q,dist){ const p=giverPos(q); return Math.hypot(player.x-p.x,player.z-p.z)<(dist||3.4); }
+function genQuest(giver,isDaily,rng){
+  const R=rng||Math.random;
+  const pick=arr=>arr[Math.floor(R()*arr.length)];
+  const type=isDaily? pick(QUEST_TYPES) : pick(QUEST_TYPES);
+  const esc=Math.min(15,S.questsDone);
+  const q={type, daily:!!isDaily, giverKind:giver.kind, giverIdx:(giver.idx===undefined?-1:giver.idx), giverName:giver.name,
+    stage:'do', prog:0, goal:1, rewardCoins:10+esc, rewardMat:null, rewardMatN:0, text:''};
+  if(type==='deliver'){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist && i!==q.giverIdx) cands.push(i); });
+    q.npcIdx=pick(cands); q.npcName=npcs[q.npcIdx].name||'a neighbor'; q.item=pick(QUEST_ITEMS); q.rewardCoins+=8;
+    q.text='Take '+q.item+' to '+q.npcName+' — find them in the city and tap USE!'; }
+  else if(type==='fetch'){ const f=pick(FETCH_SET); q.mat=f.mat; q.goal=f.n; q.rewardCoins+=6+f.n*2;
+    q.text='Dig up '+f.n+' '+MAT_ICON[f.mat]+' for '+q.giverName+', then bring them back!'; }
+  else if(type==='build'){ const def=pick(PIECES.filter(p=>p.price<=40)); q.pieceId=def.id; q.basePlotCount=countPieces(def.id); q.rewardCoins+=10;
+    q.text='Place a '+def.ic+' '+def.nm+' on your plot — '+q.giverName+' can\'t wait to see it!'; }
+  else if(type==='trail'){ q.routeIdx=Math.floor(R()*TRAIL_ROUTES.length); q.markerIdx=0; q.goal=TRAIL_ROUTES[q.routeIdx].pts.length; q.rewardCoins+=12;
+    q.text='Follow the ⭐ trail — "'+TRAIL_ROUTES[q.routeIdx].name+'" — to a discovery!'; }
+  else if(type==='duel'){ q.goal=S.questsDone>=8?2:1; q.baseWins=S.wins; q.rewardCoins+=6;
+    q.text='Win '+q.goal+' duel'+(q.goal>1?'s':'')+' against the ⚔️ rivals for '+q.giverName+'!'; }
+  else if(type==='race'){ q.rewardCoins+=6; q.text='Finish the car race for '+q.giverName+' — grab a car and chase the glowing gates!'; }
+  else if(type==='rescue'){ q.spot=pick(RESCUE_SPOTS); q.npcName=pick(NEIGHBOR_NAMES); q.rewardCoins+=16;
+    q.text=q.npcName+' is stuck somewhere in the city! Find them (🆘) and bring them back to '+q.giverName+'.'; }
+  if(isDaily){ q.rewardCoins=Math.round(q.rewardCoins*2.2); q.rewardMat=pick(['bronze','silver','gold','stone']); q.rewardMatN=1; }
+  else if(R()<0.35){ q.rewardMat=pick(['stone','bronze','dirt']); q.rewardMatN=2; }
+  return q;
+}
+/* quest world entities */
+let trailMeshes=[], rescueEnt=null;
+const giverMark=emojiSprite('❗',1.05); giverMark.visible=false; scene.add(giverMark);
+const dailyMark=emojiSprite('📅',1.05); dailyMark.visible=false; scene.add(dailyMark);
+const parcelMark=emojiSprite('📦',0.95); parcelMark.visible=false; scene.add(parcelMark);
+let giverIdx=-1;
+function assignNewGiver(){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist) cands.push(i); });
+  giverIdx=cands.length? cands[Math.floor(Math.random()*cands.length)] : -1; }
+function clearQuestEntities(){
+  trailMeshes.forEach(m=>scene.remove(m)); trailMeshes=[];
+  if(rescueEnt){ scene.remove(rescueEnt.mesh); scene.remove(rescueEnt.mark); rescueEnt=null; }
+  parcelMark.visible=false;
+}
+function spawnTrail(q){ clearTrailOnly(); const route=TRAIL_ROUTES[q.routeIdx];
+  route.pts.forEach((p,i)=>{ const sp=emojiSprite(i===route.pts.length-1?'🎁':'⭐', i===0?1.5:1.15);
+    sp.position.set(p[0],1.6,p[1]); sp.visible=i>=(q.markerIdx||0); scene.add(sp); trailMeshes.push(sp); }); }
+function clearTrailOnly(){ trailMeshes.forEach(m=>scene.remove(m)); trailMeshes=[]; }
+function spawnRescue(q){ clearRescueOnly(); const cfg=randCfg(); const mesh=makeAvatar(cfg,0);
+  mesh.position.set(q.spot[0],groundHeight(q.spot[0],q.spot[1]),q.spot[1]); scene.add(mesh);
+  const mark=emojiSprite('🆘',1.25); mark.position.set(q.spot[0],3.2,q.spot[1]); scene.add(mark);
+  rescueEnt={mesh,mark,x:q.spot[0],z:q.spot[1],heading:1,stage:(q.stage==='return'?'follow':'stuck'),name:q.npcName,walk:0}; }
+function clearRescueOnly(){ if(rescueEnt){ scene.remove(rescueEnt.mesh); scene.remove(rescueEnt.mark); rescueEnt=null; } }
+function startQuest(q){
+  S.quest=q; clearQuestEntities();
+  if(q.type==='trail') spawnTrail(q);
+  if(q.type==='rescue') spawnRescue(q);
+  saveGame(); renderQuestBar();
+  showBubble(q.daily?'📅 Daily Quest!':'🗺️ New Quest!', q.text+'\n🏆 Prize: '+q.rewardCoins+' 🪙'+(q.rewardMat?' + '+q.rewardMatN+' '+MAT_ICON[q.rewardMat]:''));
+  toast((q.daily?'📅 Daily quest':'🗺️ Quest')+' started! Check the gold quest bar.',2600);
+}
+function completeQuest(){
+  const q=S.quest; if(!q) return;
+  clearQuestEntities(); S.quest=null; S.questsDone++;
+  if(q.daily){ const yest=todayStr(-1); S.daily.streak=(S.daily.lastDone===yest)? (S.daily.streak||0)+1 : 1; S.daily.lastDone=todayStr(); }
+  if(q.rewardMat){ S.inv[q.rewardMat]=(S.inv[q.rewardMat]||0)+q.rewardMatN; updateInv(); }
+  addCoins(q.rewardCoins);
+  toast('🎉 Quest complete! +'+q.rewardCoins+' 🪙'+(q.rewardMat?' + '+q.rewardMatN+' '+MAT_ICON[q.rewardMat]:'')+(q.daily?' · 🔥 Daily streak: '+S.daily.streak+'!':''),3600);
+  assignNewGiver(); saveGame(); renderQuestBar();
+}
+function abandonQuest(){ if(!S.quest) return; clearQuestEntities(); S.quest=null; assignNewGiver(); saveGame(); renderQuestBar();
+  toast('Quest given up — find a ❗ neighbor for a fresh one!'); }
+/* taking / turning in quests with the USE button */
+function tryQuestUse(){
+  const q=S.quest;
+  if(q){
+    if(q.type==='deliver'){ const n=npcs[q.npcIdx]; if(n && Math.hypot(player.x-n.x,player.z-n.z)<3.2){ completeQuest(); return true; } }
+    if(q.type==='fetch' && q.stage==='return' && nearGiver(q)){ completeQuest(); return true; }
+    return false;
+  }
+  const dm=Math.hypot(player.x-musePlaza.position.x,player.z-musePlaza.position.z);
+  if(dm<3.4 && dailyAvailable()){ startQuest(genQuest({kind:'muse',name:'✦ Little Muse'},true,seededRng(hashStr('mmc-daily-'+todayStr())))); return true; }
+  if(giverIdx>=0){ const n=npcs[giverIdx]; if(n && Math.hypot(player.x-n.x,player.z-n.z)<3.2){ startQuest(genQuest({kind:'npc',idx:giverIdx,name:n.name||'a neighbor'},false)); return true; } }
+  if(dm<3.4){ startQuest(genQuest({kind:'muse',name:'✦ Little Muse'},false)); return true; }
+  return false;
+}
+const _doActV1=doAct;
+doAct=function(){
+  if(!visitMode && !creatorOpen && !player.driving){
+    if(tryQuestUse()) return;
+    /* helper chat yields to v1's own USE priorities: cars and dig patches first */
+    const nearCar=cars.some(c=>Math.hypot(player.x-c.x,player.z-c.z)<3.0);
+    if(!nearCar && !digAtPlayer()){
+      for(const h of HELPERS){ if(Math.hypot(player.x-h.x,player.z-h.z)<3.0){ showBubble(h.icon+' '+h.name, h.line); return; } }
+    }
+  }
+  _doActV1();
+};
+window.MMC.doAct=doAct;
+/* race quests complete the moment a race finishes */
+const _raceCheckV1=raceCheck;
+raceCheck=function(car){ const was=race.active; _raceCheckV1(car);
+  if(was && !race.active){ const q=S.quest; if(q && q.type==='race') completeQuest(); } };
+/* quest tracker bar */
+const questBar=document.createElement('div'); questBar.id='questBar';
+questBar.style.cssText='position:fixed;top:88px;left:8px;z-index:21;background:rgba(52,38,8,.94);color:#fff;border:2px solid #ffd94d;border-radius:999px;padding:5px 13px;font-weight:800;font-size:14px;cursor:pointer;max-width:82vw;';
+questBar.title='Tap for quest details'; document.body.append(questBar);
+function questShort(q){
+  if(q.type==='deliver') return '📦 Deliver '+q.item+' to '+q.npcName;
+  if(q.type==='fetch') return q.stage==='return'? '🎒 Bring the '+MAT_ICON[q.mat]+' back to '+q.giverName+'!' : '⛏️ Dig '+MAT_ICON[q.mat]+' ('+q.prog+'/'+q.goal+')';
+  if(q.type==='build') return '🔨 Place a '+PIECE_BY_ID[q.pieceId].ic+' '+PIECE_BY_ID[q.pieceId].nm+' on your plot';
+  if(q.type==='trail') return '⭐ Follow the trail ('+q.prog+'/'+q.goal+')';
+  if(q.type==='duel') return '⚔️ Win duels ('+q.prog+'/'+q.goal+')';
+  if(q.type==='race') return '🏁 Finish the car race!';
+  if(q.type==='rescue') return q.stage==='return'? '🆘 Bring '+q.npcName+' back to '+q.giverName+'!' : '🆘 Find '+q.npcName+' — they\'re stuck!';
+  return q.text;
+}
+function renderQuestBar(){
+  if(visitMode){ questBar.style.display='none'; return; }
+  questBar.style.display='block';
+  const q=S.quest;
+  if(q) questBar.textContent=(q.daily?'📅 DAILY · ':'🗺️ Quest · ')+questShort(q)+' · 🏆 '+q.rewardCoins+' 🪙';
+  else if(dailyAvailable()) questBar.textContent='📅 A Daily Quest waits at ✦ Little Muse in the plaza! · ❗ neighbors have quests too';
+  else questBar.textContent='💬 Find a neighbor with a ❗ — they have a quest for you!';
+}
+questBar.onclick=()=>{ renderJourney(); appendJourneyV2(); $('journeyPanel').style.display='flex'; };
+renderQuestBar();
+
+/* ---------------- v2 quest progress ticker + helper meetings ---------------- */
+let prevInv={dirt:S.inv.dirt,stone:S.inv.stone,bronze:S.inv.bronze||0,silver:S.inv.silver||0,gold:S.inv.gold};
+function tickQuests(){
+  if(visitMode) return;
+  for(const h of HELPERS){ if(!S.helpers[h.helper] && Math.hypot(player.x-h.x,player.z-h.z)<3.2){
+    S.helpers[h.helper]=true; saveGame(); addCoins(5);
+    showBubble(h.icon+' '+h.name, h.line+'\n(🤝 Helper met! +5 🪙 — check your 🧭 Journey!)'); } }
+  const q=S.quest; if(!q){ prevInv={...S.inv}; return; }
+  if(q.type==='fetch' && q.stage==='do'){ const gain=Math.max(0,(S.inv[q.mat]||0)-(prevInv[q.mat]||0));
+    if(gain>0){ q.prog=Math.min(q.goal,q.prog+gain);
+      if(q.prog>=q.goal){ q.stage='return'; toast('🎒 Got them all! Bring them back to '+q.giverName+' and tap USE!',2800); saveGame(); } } }
+  if(q.type==='duel'){ q.prog=Math.min(q.goal, S.wins-(q.baseWins||0)); if(q.prog>=q.goal) completeQuest(); }
+  if(q && q.type==='build'){ q.prog=Math.min(1, countPieces(q.pieceId)-(q.basePlotCount||0)); if(q.prog>=1) completeQuest(); }
+  if(q && q.type==='trail'){ const route=TRAIL_ROUTES[q.routeIdx]; const p=route.pts[q.markerIdx];
+    if(p && Math.hypot(player.x-p[0],player.z-p[1])<2.4){ if(trailMeshes[q.markerIdx]) trailMeshes[q.markerIdx].visible=false;
+      q.markerIdx++; q.prog=q.markerIdx;
+      if(q.markerIdx>=q.goal) completeQuest(); else { toast('⭐ Trail marker '+q.prog+'/'+q.goal+' — keep following!',1300); saveGame(); } } }
+  if(q && q.type==='rescue' && q.stage==='return' && rescueEnt && rescueEnt.stage==='follow'){
+    if(nearGiver(q,4.2) && Math.hypot(player.x-rescueEnt.x,player.z-rescueEnt.z)<7) completeQuest(); }
+  prevInv={...S.inv};
+  renderQuestBar();
+}
+setInterval(tickQuests,400);
+/* ---------------- v2 Journey additions ---------------- */
+function appendJourneyV2(){
+  const b=$('journeyBody'); if(!b) return; const q=S.quest;
+  let h='<h3>🗺️ Quests</h3>';
+  h+='<div class="crow"><div class="lab" style="width:170px">🏅 Quests completed</div><div class="val">'+S.questsDone+'</div></div>';
+  h+='<div class="crow"><div class="lab" style="width:170px">📅 Daily streak</div><div class="val">'+(S.daily.streak||0)+' day'+(S.daily.streak===1?'':'s')+(S.daily.lastDone===todayStr()?' · today ✔ done!':' · today: '+(dailyAvailable()?'waiting at Little Muse!':'in progress'))+'</div></div>';
+  if(q) h+='<p><b>Active quest'+(q.daily?' 📅 DAILY':'')+':</b> '+q.text+'<br>Progress: '+q.prog+'/'+q.goal+' · Prize: '+q.rewardCoins+' 🪙'+(q.rewardMat?' + '+q.rewardMatN+' '+MAT_ICON[q.rewardMat]:'')+'</p><button class="bigbtn gray" id="btnAbandonQuest">Give up this quest</button>';
+  else h+='<p>No active quest — find a neighbor with a ❗, or visit ✦ Little Muse in the plaza!</p>';
+  h+='<h3>🤝 Helpers met ('+Object.keys(S.helpers).length+'/3)</h3>'+HELPERS.map(hp=>'<p>'+(S.helpers[hp.helper]?'✅':'⬜')+' '+hp.icon+' <b>'+hp.name+'</b> — '+hp.blurb+'</p>').join('');
+  h+='<h3>🛡️ My gear</h3><p>'+(S.gear.hasShield?'🛡️ Shield equipped — '+S.gear.shieldCharges+' blocks left':'🛡️ No shield yet — craft one at the ⛏️ Craft Bench!')+'<br>'
+    +(S.gear.helmet?'⛑️ Helmet equipped — shrugs off some hits':'⛑️ No helmet yet')+'<br>🗡️ Sword: '+SWORD_TIERS[S.swordTier].name+(S.swordTier>=4?' (forged from ⚪ silver!)':'')+'</p>';
+  b.innerHTML+=h;
+  const ab=$('btnAbandonQuest'); if(ab) ab.onclick=()=>{ abandonQuest(); $('journeyPanel').style.display='none'; };
+}
+journeyBtn.onclick=()=>{ renderJourney(); appendJourneyV2(); $('journeyPanel').style.display='flex'; };
+objBar.onclick=()=>{ renderJourney(); appendJourneyV2(); $('journeyPanel').style.display='flex'; };
+/* ---------------- v2 How to Play additions ---------------- */
+{ const helpExtra=document.createElement('div');
+  helpExtra.innerHTML='<h3>🗺️ Quests — always something to do!</h3><p>Neighbors with a ❗ have little quests for you: deliver parcels 📦, dig up treasures ⛏️, rescue lost friends 🆘, follow ⭐ trails, win duels ⚔️, finish races 🏁, or build something special 🔨. Finish quests for coins and materials — they never run out! The gold quest bar under your objective shows your current quest; tap it any time for details (or to give a quest up).</p>'
+  +'<h3>📅 Daily Quest</h3><p>Every day, ✦ Little Muse in the plaza has a special 📅 Daily Quest with a bigger prize. Finish it day after day to grow your daily streak!</p>'
+  +'<h3>🤝 Helpers</h3><p>Meet Pia the Gardener 🌻 in the park, Marco the Mechanic 🔧 by the cars, and Stella the Star Watcher 🔭 near the park ramp. They have stories — and quests!</p>'
+  +'<h3>⛏️ New materials &amp; armor</h3><p>Digging now also turns up 🟠 <b>bronze</b> and ⚪ <b>silver</b>! At the ⛏️ Craft Bench you can craft a <b>Shield</b> (blocks 3 duel hits, then breaks — repair it with stone &amp; bronze), a <b>Helmet</b> (shrugs off some hits), and forge 4 silver into the mighty <b>Silver Sword</b> — the strongest blade in the city. Plus 18 new building pieces to collect!</p>';
+  document.querySelector('#helpPanel .card').insertBefore(helpExtra, $('btnCloseHelp')); }
+/* ---------------- v2 per-frame loop: markers, rescue follow, gear visuals ---------------- */
+const v2clock=new THREE.Clock(); let v2t=0;
+function v2loop(){
+  requestAnimationFrame(v2loop);
+  const dt=Math.min(v2clock.getDelta(),0.05); v2t+=dt; const t=v2t;
+  if(playerMesh){ if(shieldMesh.parent!==playerMesh){ playerMesh.add(shieldMesh); playerMesh.add(helmetMesh); }
+    shieldMesh.visible=!!(S.gear&&S.gear.hasShield) && !player.driving;
+    helmetMesh.visible=!!(S.gear&&S.gear.helmet) && !player.driving; }
+  for(const h of HELPERS){ if(h.tag) h.tag.position.set(h.x,2.62+Math.sin(t*2+h.x)*0.06,h.z); }
+  const q=S.quest;
+  giverMark.visible=!visitMode && !q && giverIdx>=0 && !!npcs[giverIdx];
+  if(giverMark.visible){ const n=npcs[giverIdx]; giverMark.position.set(n.x,3.35+Math.sin(t*3.2)*0.12,n.z); }
+  dailyMark.visible=dailyAvailable();
+  if(dailyMark.visible) dailyMark.position.set(musePlaza.position.x,2.1+Math.sin(t*3)*0.1,musePlaza.position.z);
+  parcelMark.visible=!!(q && q.type==='deliver' && npcs[q.npcIdx]);
+  if(parcelMark.visible){ const n=npcs[q.npcIdx]; parcelMark.position.set(n.x,3.35+Math.sin(t*3.4)*0.12,n.z); }
+  if(q && q.type==='trail'){ trailMeshes.forEach((m,i)=>{ m.position.y=1.6+Math.sin(t*2.4+i*1.3)*0.13;
+    if(i===q.markerIdx) m.scale.setScalar(1.45+Math.sin(t*6)*0.2); }); }
+  if(rescueEnt){ const e=rescueEnt;
+    e.mark.position.set(e.x,3.2+Math.sin(t*3)*0.15,e.z);
+    if(e.stage==='stuck'){ e.mesh.userData.armR.rotation.z=2.5+Math.sin(t*9)*0.4;
+      if(!visitMode && Math.hypot(player.x-e.x,player.z-e.z)<2.6){ e.stage='follow';
+        if(S.quest&&S.quest.type==='rescue'){ S.quest.stage='return'; S.quest.prog=1; }
+        toast('🎉 You found '+e.name+'! Bring them back to '+(S.quest?S.quest.giverName:'the plaza')+'!',2800); saveGame(); } }
+    else { const dx=player.x-e.x, dz=player.z-e.z, d=Math.hypot(dx,dz);
+      if(d>1.7){ const sp=5.6; e.heading=Math.atan2(dx,dz);
+        const res=collideMove(e.x+Math.sin(e.heading)*sp*dt, e.z+Math.cos(e.heading)*sp*dt, 0.5);
+        e.x=res.x; e.z=res.z; e.walk+=dt*sp*1.7; const s=Math.sin(e.walk)*0.5;
+        e.mesh.userData.legL.rotation.x=s; e.mesh.userData.legR.rotation.x=-s; }
+      e.mesh.position.set(e.x,groundHeight(e.x,e.z),e.z); e.mesh.rotation.y=e.heading; } }
+}
+v2loop();
+/* ---------------- v2 boot: restore an in-progress quest's world pieces ---------------- */
+if(!visitMode){ if(S.quest){ if(S.quest.type==='trail') spawnTrail(S.quest); if(S.quest.type==='rescue') spawnRescue(S.quest); } else assignNewGiver(); }
+renderQuestBar(); updateGearPill();
+window.MMC.v2={genQuest,startQuest,completeQuest,abandonQuest,tryQuestUse,todayStr,dailyAvailable,HELPERS,NEW_PIECES,
+  get quest(){ return S.quest; }, get rescueEnt(){ return rescueEnt; }, get trailMeshes(){ return trailMeshes; },
+  get giverIdx(){ return giverIdx; }, assignNewGiver, tickQuests, updateGearPill};
+
 </script>
 </body>
 </html>
