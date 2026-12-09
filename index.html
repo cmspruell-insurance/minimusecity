@@ -250,11 +250,13 @@ function faceTexture(face, skin){
     g.fillStyle='#16162e'; g.fillRect(18,48,92,20); g.fillStyle='#3d5a99'; g.fillRect(24,52,34,8); g.fillRect(70,52,34,8);
     g.strokeStyle='#222'; g.lineWidth=5; g.beginPath(); g.arc(64,92,16,0.15*Math.PI,0.85*Math.PI); g.stroke();
   } else {
-    if(face===4){ eye(40,58,6,3); } else eye(40,58,6,9);
+    if(face===4||face===5){ eye(40,58,6,3); } else eye(40,58,6,9);
     eye(88,58,6,9);
     g.strokeStyle='#222'; g.lineWidth=5; g.lineCap='round';
     if(face===1){ g.fillStyle='#fff'; g.beginPath(); g.arc(64,88,17,0.05*Math.PI,0.95*Math.PI); g.lineTo(64,88); g.fill(); g.strokeStyle='#222'; g.stroke(); }
     else if(face===3){ g.fillStyle='#7a3421'; g.beginPath(); g.ellipse(64,96,10,12,0,0,7); g.fill(); }
+    else if(face===5){ g.beginPath(); g.arc(74,86,13,0.05*Math.PI,0.75*Math.PI); g.stroke();
+      g.fillStyle='#ffd94d'; g.beginPath(); g.ellipse(64,24,7,7,0,0,7); g.fill(); g.fillStyle='#d94f30'; g.beginPath(); g.ellipse(64,24,3,3,0,0,7); g.fill(); }
     else { g.beginPath(); g.arc(64,86,16,0.15*Math.PI,0.85*Math.PI); g.stroke(); }
   }
   g.fillStyle='rgba(255,110,140,.45)'; g.beginPath(); g.ellipse(24,84,9,6,0,0,7); g.ellipse(104,84,9,6,0,0,7); g.fill();
@@ -323,11 +325,16 @@ function makeAvatar(cfg, swordTier){
   if(cfg.hat===4){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.42,0.85,10),new THREE.MeshLambertMaterial({color:0x7c4dff})); cone.position.y=2.4; g.add(cone);
     const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,12),new THREE.MeshLambertMaterial({color:0x5e35c9})); brim.position.y=2.0; g.add(brim); }
   if(cfg.hat===5){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.6,10),new THREE.MeshLambertMaterial({color:0xff7eb6})); cone.position.y=2.3; g.add(cone); }
+  if(cfg.hat===6){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.38,0.26,8),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.14; cr.add(band);
+    for(let i=0;i<5;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.3,4),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/5*Math.PI*2; p.position.set(Math.cos(a)*0.29,2.4,Math.sin(a)*0.29); cr.add(p);}
+    const gems=[0xd94f30,0x38b6ff,0x43d17c,0xff7eb6]; for(let i=0;i<4;i++){ const a=(i+0.5)/4*Math.PI*2; const gm=new THREE.Mesh(new THREE.SphereGeometry(0.055,6,6),new THREE.MeshLambertMaterial({color:gems[i],emissive:0x333333})); gm.position.set(Math.cos(a)*0.37,2.14,Math.sin(a)*0.37); cr.add(gm);} g.add(cr); }
   // accessories
   if(cfg.acc===1||cfg.acc===2){ const gm=new THREE.MeshLambertMaterial({color:cfg.acc===2?0x16162e:0x333333});
     const l=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.04),gm); l.position.set(-0.16,1.74,0.3); const r=l.clone(); r.position.x=0.16; g.add(l,r); }
   if(cfg.acc===3){ const bp=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.62,0.2),new THREE.MeshLambertMaterial({color:0xd94f30})); bp.position.set(0,1.05,-0.32); g.add(bp); }
   if(cfg.acc===4){ const sc=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.16,0.5),new THREE.MeshLambertMaterial({color:0xffd94d})); sc.position.y=1.44; g.add(sc); }
+  if(cfg.acc===5){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0xc2233f})); cape.position.set(0,0.95,-0.28); cape.rotation.x=0.1; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
   // sword in right hand
   const sword=makeSword(swordTier||0, cfg.swordStyle); sword.position.set(0,-0.72,0.06); sword.rotation.x=0.35; armR.add(sword);
   g.userData={armL,armR,legL,legR,head,sword};
@@ -730,7 +737,7 @@ function placeAt(cx,cz){
   if(eraseMode){
     for(const t of [2,1,0]){ const k=key(t); if(plotMeshes[k]){ const pid=Object.keys(PIECE_BY_ID).find(id=>PIECE_BY_ID[id].tier===t && plotMeshes[k]===plotMeshes[k]);
       const idx=S.plot.findIndex(pc=>pc.x===cx&&pc.z===cz&&PIECE_BY_ID[pc.t].tier===t);
-      if(idx>=0){ const refund=Math.floor(PIECE_BY_ID[S.plot[idx].t].price/2); S.plot.splice(idx,1); S.coins+=refund; renderPlot(S.plot); updateHUD(); saveGame(); toast('🧽 Removed! +'+refund+' 🪙 refund'); } return; } }
+      if(idx>=0){ const refund=PIECE_BY_ID[S.plot[idx].t].pack?0:Math.floor(PIECE_BY_ID[S.plot[idx].t].price/2); S.plot.splice(idx,1); S.coins+=refund; renderPlot(S.plot); updateHUD(); saveGame(); toast('🧽 Removed! +'+refund+' 🪙 refund'); } return; } }
     toast('Nothing to erase there.'); return;
   }
   const def=PIECE_BY_ID[selPiece];
@@ -747,7 +754,7 @@ function placeAt(cx,cz){
 }
 
 /* ---------------- actions ---------------- */
-function doJump(){ if(player.driving||creatorOpen) return; if(player.y<=groundHeight(player.x,player.z)+0.02) player.vy=(player.superT>0?15.5:8.2); }
+function doJump(){ if(player.driving||creatorOpen) return; if(player.y<=groundHeight(player.x,player.z)+0.02) player.vy=(player.superT>0?15.5:(window.__mmcJumpV?window.__mmcJumpV():8.2)); }
 function doAttack(){
   if(player.driving||creatorOpen||buildMode) return;
   if(player.atkCd>0) return; player.atkCd=0.45; player.swing=0.28;
@@ -953,7 +960,7 @@ function animate(){
   } else {
     /* --- walking --- */
     const moving=Math.hypot(iv.x,iv.y)>0.12;
-    const spd=(player.speedBoost>0?9.6:6.2);
+    const spd=(player.speedBoost>0?9.6:(window.__mmcWalkSpeed?window.__mmcWalkSpeed():6.2));
     if(moving&&!buildMode){
       const want=Math.atan2(iv.x,iv.y);
       let diff=((want-player.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
@@ -1574,5 +1581,232 @@ window.MMC.v2={genQuest,startQuest,completeQuest,abandonQuest,tryQuestUse,todayS
   get giverIdx(){ return giverIdx; }, assignNewGiver, tickQuests, updateGearPill};
 
 </script>
+<script>
+/* =====================================================================
+   MINI MUSE CITY v2.1 — MMC_V21
+   The Shop: coin packs, instant gear, forever boosts, piece packs and
+   royal cosmetics. GOLDEN RULE (Christopher's design): everything sold
+   here can ALSO be earned by playing — buying is only a shortcut, and
+   creations are still never destroyed. Purchases return from Stripe
+   with ?bought=<item> and are granted once, on this device.
+   ===================================================================== */
+window.MMC.version='MMC_V21';
+
+/* ---------------- v2.1 save defaults (append-only; v1/v2 saves keep working) ---------------- */
+if(!S.shop) S.shop={own:{},grants:[]};
+if(!S.shop.own) S.shop.own={};
+if(!S.shop.grants) S.shop.grants=[];
+
+/* ---------------- forever boosts (hooks used by the v1 movement code) ---------------- */
+window.__mmcWalkSpeed=function(){ return (S.shop&&S.shop.own&&S.shop.own.boots)?7.9:6.2; };
+window.__mmcJumpV=function(){ return (S.shop&&S.shop.own&&S.shop.own.moonjump)?10.6:8.2; };
+
+/* ---------------- shop catalog ---------------- */
+/* STRIPE LINKS: one Payment Link per item, created on the LIVE FL Bean
+   Stripe account, product name "Mini Muse City — <item name>", one-time
+   payment at the exact price shown, confirmation redirect set to
+   https://minimusecity.goldtouchstudio.com/?bought=<id>.
+   Paste each finished link between the quotes for its id — until then the
+   button shows SOON and explains the treasure can be earned by playing. */
+const SHOP_LINKS={ coins500:'', coins2000:'', silversword:'', armorset:'', boots:'', moonjump:'', parkpack:'', castlepack:'', royal:'' };
+const SHOP_ITEMS=[
+ {id:'coins500', nm:'Coin Pack — Small', ic:'🪙', price:0.99, kind:'coins', n:500, desc:'+500 🪙 coins, added the moment you return!', earn:'coins pour in from duels, races, quests & digging'},
+ {id:'coins2000', nm:'Coin Pack — Large', ic:'💰', price:2.99, kind:'coins', n:2000, desc:'+2,000 🪙 coins — build something BIG!', earn:'coins pour in from duels, races, quests & digging'},
+ {id:'silversword', nm:'Silver Sword', ic:'🗡️', price:2.99, kind:'own', desc:'The mighty 5-damage silver blade, forged instantly — no digging required!', earn:'forge it with 4 ⚪ silver at the ⛏️ Craft Bench'},
+ {id:'armorset', nm:'Armor Set', ic:'🛡️', price:2.99, kind:'own', desc:'Bronze Shield (blocks 3 hits) + Stone-Bronze Helmet, crafted & equipped for you!', earn:'craft both pieces at the ⛏️ Craft Bench'},
+ {id:'boots', nm:'Speed Boots', ic:'👢', price:1.99, kind:'own', desc:'Run faster — FOREVER. Every street, every race, every rescue.', earn:'win 20 duels'},
+ {id:'moonjump', nm:'Moon Jump', ic:'🌙', price:1.99, kind:'own', desc:'Jump higher — FOREVER. Reach rooftops and ramp tops with ease!', earn:'finish the car race in 80 seconds or less'},
+ {id:'parkpack', nm:'Park Pack', ic:'🌳', price:2.99, kind:'own', desc:'Grand Fountain, Wave Slide & Roundabout — FREE to place on your plot, forever!', earn:'grow your plot to 12 pieces'},
+ {id:'castlepack', nm:'Castle Pack', ic:'🏰', price:2.99, kind:'own', desc:'Castle Tower, Castle Wall & Royal Banner — FREE to place on your plot, forever!', earn:'grow your plot to 25 pieces'},
+ {id:'royal', nm:'Royal Cosmetics', ic:'👑', price:1.99, kind:'own', desc:'Royal Crown, Royal Cape & Royal Face in the 👤 character creator!', earn:'complete 25 quests'},
+];
+const SHOP_BY_ID={}; SHOP_ITEMS.forEach(it=>SHOP_BY_ID[it.id]=it);
+function shopOwn(id){ return !!(S.shop&&S.shop.own&&S.shop.own[id]); }
+
+/* ---------------- pack build pieces (free to place once the pack is yours) ---------------- */
+const PACK_PIECES=[
+ {id:'gfountain', nm:'Grand Fountain', ic:'💧', price:999, tier:0, pack:'park'},
+ {id:'parkslide', nm:'Wave Slide', ic:'🎢', price:999, tier:0, pack:'park'},
+ {id:'roundabout', nm:'Roundabout', ic:'🎡', price:999, tier:0, pack:'park'},
+ {id:'ctower', nm:'Castle Tower', ic:'🏰', price:999, tier:1, pack:'castle'},
+ {id:'cwall', nm:'Castle Wall', ic:'🧱', price:999, tier:1, pack:'castle'},
+ {id:'banner', nm:'Royal Banner', ic:'🎌', price:999, tier:1, pack:'castle'},
+];
+PACK_PIECES.forEach(p=>{ PIECES.push(p); PIECE_BY_ID[p.id]=p; });
+const V21_PIECE_MESH={
+ gfountain(g){ cyl(0.95,1.05,0.42,0xb9c4de,0,0.21,0,g,12); cyl(0.78,0.78,0.07,0x54c6ff,0,0.44,0,g,12);
+   cyl(0.3,0.42,0.3,0xb9c4de,0,0.55,0,g,10); cyl(0.2,0.2,0.06,0x54c6ff,0,0.72,0,g,10);
+   cyl(0.1,0.16,0.62,0x9aa3ad,0,0.95,0,g,8); sph(0.17,0xffd94d,0,1.38,0,g);
+   sph(0.09,0x54c6ff,0.3,0.95,0.2,g); sph(0.09,0x54c6ff,-0.3,0.95,-0.2,g); },
+ parkslide(g){ box(0.7,1.15,0.12,0x38b6ff,0,0.57,-0.8,g); box(0.12,0.9,0.12,0xffd94d,-0.3,0.45,-0.8,g); box(0.12,0.9,0.12,0xffd94d,0.3,0.45,-0.8,g);
+   const s1=box(0.66,0.1,1.1,0x43d17c,0,0.95,-0.25,g); s1.rotation.x=0.5; const s2=box(0.66,0.1,1.1,0xffd94d,0,0.45,0.45,g); s2.rotation.x=0.28;
+   box(0.8,0.14,0.5,0xff5d5d,0,1.32,-0.85,g); },
+ roundabout(g){ cyl(0.09,0.09,1.7,0xd94f30,0,0.85,0,g,8); cyl(0.95,0.95,0.09,0xffd94d,0,0.28,0,g,14);
+   const top=new THREE.Mesh(new THREE.ConeGeometry(1.05,0.5,10),M(0xff5d5d)); top.position.y=1.95; g.add(top); sph(0.1,0xffd94d,0,2.26,0,g);
+   for(let i=0;i<4;i++){ const a=i/4*Math.PI*2, x=Math.cos(a)*0.7, z=Math.sin(a)*0.7;
+     cyl(0.02,0.02,0.75,0x333a55,x,1.25,z,g,5); box(0.3,0.07,0.24,[0x38b6ff,0x43d17c,0xff7eb6,0xffa62b][i],x,0.85,z,g); } },
+ ctower(g){ cyl(0.52,0.6,1.9,0x9aa3ad,0,0.95,0,g,10); cyl(0.64,0.64,0.22,0x7d8794,0,2.0,0,g,10);
+   for(let i=0;i<5;i++){ const a=i/5*Math.PI*2; box(0.2,0.24,0.2,0x9aa3ad,Math.cos(a)*0.52,2.22,Math.sin(a)*0.52,g); }
+   const rf=new THREE.Mesh(new THREE.ConeGeometry(0.55,0.7,8),M(0x7c4dff)); rf.position.y=2.6; g.add(rf); sph(0.09,0xffd94d,0,3.0,0,g);
+   box(0.3,0.45,0.06,0xffd94d,0,1.15,0.56,g); },
+ cwall(g){ box(1.9,1.35,0.3,0x9aa3ad,0,0.67,0,g); for(let i=0;i<4;i++) box(0.3,0.28,0.32,0x8d99c9,-0.72+i*0.48,1.48,0,g);
+   box(0.5,0.6,0.34,0x7d8794,0,0.85,0,g); },
+ banner(g){ cyl(0.05,0.05,2.2,0x6b4423,0,1.1,0,g,6); box(1.15,0.08,0.08,0x6b4423,0.5,2.05,0,g);
+   box(0.95,0.85,0.04,0xc2233f,0.5,1.58,0,g); box(0.95,0.18,0.045,0xffd94d,0.5,1.32,0,g); sph(0.07,0xffd94d,0,2.24,0,g); },
+};
+const _buildPieceMeshV21=buildPieceMesh;
+buildPieceMesh=function(id){ if(V21_PIECE_MESH[id]){ const g=new THREE.Group(); V21_PIECE_MESH[id](g); return g; } return _buildPieceMeshV21(id); };
+renderPlot(activePlot); /* re-render now that pack piece ids exist (saves + share links) */
+
+/* pack pieces: free once owned, locked (shop-only) before that */
+const _effPriceV21=effPrice;
+effPrice=function(def){ if(def&&def.pack) return shopOwn(def.pack+'pack')?0:def.price; return _effPriceV21(def); };
+const _placeAtV21=placeAt;
+placeAt=function(cx,cz){ const def=PIECE_BY_ID[selPiece];
+  if(!eraseMode&&def&&def.pack&&!shopOwn(def.pack+'pack')){ toast('🔒 That piece is in the '+(def.pack==='park'?'🌳 Park Pack':'🏰 Castle Pack')+' — visit the 🛍️ Shop by the plaza!'); return; }
+  _placeAtV21(cx,cz); };
+const _buildPaletteV21=buildPalette;
+buildPalette=function(){ _buildPaletteV21();
+  const chips=$('palette').children;
+  PIECES.forEach((p,i)=>{ const chip=chips[i]; if(!chip||!p.pack) return; const pr=chip.querySelector('.pr');
+    if(shopOwn(p.pack+'pack')){ if(pr) pr.innerHTML='🎁 FREE · '+(p.pack==='park'?'Park Pack':'Castle Pack'); chip.classList.remove('cant'); }
+    else { if(pr) pr.innerHTML='🔒 '+(p.pack==='park'?'Park Pack':'Castle Pack')+' · Shop'; chip.classList.add('cant');
+      chip.onclick=()=>{ toast('🔒 The '+(p.pack==='park'?'🌳 Park Pack':'🏰 Castle Pack')+' lives in the 🛍️ Shop — and everything there can be earned by playing too!'); openShop(); }; }
+  }); };
+
+/* ---------------- royal cosmetics in the creator (locked until owned/earned) ---------------- */
+const ROYAL_HAT=HATS.push('Royal Crown')-1, ROYAL_FACE=FACES.push('Royal')-1, ROYAL_ACC=ACCS.push('Royal Cape')-1;
+$('creatorPanel').addEventListener('click',()=>{ setTimeout(()=>{ if(visitMode||shopOwn('royal')) return;
+  let bounced=false;
+  if(AV.hat===ROYAL_HAT){ AV.hat=0; bounced=true; }
+  if(AV.face===ROYAL_FACE){ AV.face=0; bounced=true; }
+  if(AV.acc===ROYAL_ACC){ AV.acc=0; bounced=true; }
+  if(bounced){ refreshCreator(); toast('👑 The Royal Set is a 🛍️ Shop treasure — or earn it: complete 25 quests!'); }
+},0); }, true);
+
+/* ---------------- granting (Stripe return + earned in play) ---------------- */
+function grantItem(id,src){
+  const it=SHOP_BY_ID[id]; if(!it) return '';
+  let msg='';
+  if(it.kind==='coins'){ S.coins+=it.n; msg='+'+it.n+' 🪙 coins are in your purse!'; }
+  else if(shopOwn(id)||(id==='silversword'&&S.swordTier>=4)||(id==='armorset'&&S.gear.hasShield&&S.gear.helmet)){
+    S.shop.own[id]=true; S.coins+=100; msg='You already have the '+it.nm+' — so here\'s +100 🪙 instead!'; }
+  else { S.shop.own[id]=true;
+    if(id==='silversword'){ S.swordTier=4; refreshPlayerAvatar(); msg='Your SILVER SWORD is forged and in hand — 5 damage! 🗡️✨'; }
+    else if(id==='armorset'){ S.gear.hasShield=true; S.gear.shieldCharges=3; S.gear.helmet=true; msg='Armor on! 🛡️ Shield (3 blocks) + ⛑️ Helmet equipped.'; }
+    else if(id==='boots') msg='Speed Boots ON — you run faster forever! 👢💨';
+    else if(id==='moonjump') msg='Moon Jump ON — you jump higher forever! 🌙⬆️';
+    else if(id==='parkpack') msg='Park Pack unlocked — Grand Fountain, Wave Slide & Roundabout are FREE to place in Build Mode! 🌳';
+    else if(id==='castlepack') msg='Castle Pack unlocked — Castle Tower, Castle Wall & Royal Banner are FREE to place in Build Mode! 🏰';
+    else if(id==='royal') msg='Royal Cosmetics unlocked — Royal Crown, Cape & Face are waiting in the 👤 creator! 👑';
+    else msg=it.nm+' unlocked!';
+  }
+  S.shop.grants.push({id:id,src:src||'shop',at:new Date().toISOString()});
+  updateHUD(); if(window.__mmcGearPill) window.__mmcGearPill(); saveGame();
+  return msg;
+}
+/* Stripe return: ?bought=<id> grants once, then the address is cleaned so a reload never grants twice */
+(function(){ if(visitMode) return;
+  let bought=null;
+  try{ const u=new URL(location.href); bought=u.searchParams.get('bought');
+    if(bought){ u.searchParams.delete('bought'); history.replaceState(null,'',u.toString()); } }catch(e){}
+  if(bought&&SHOP_BY_ID[bought]){ const it=SHOP_BY_ID[bought]; const msg=grantItem(bought,'stripe');
+    setTimeout(()=>{ showBubble('🛍️ Shop delivery!','Thank you! Your '+it.nm+' is ready: '+msg); toast('🛍️ '+it.nm+' delivered!',3200); },700); }
+})();
+/* earn-by-playing checker: the same treasures, the honest way */
+function checkEarn(){
+  if(visitMode) return;
+  const checks=[
+    ['boots', S.wins>=20, '👢 You EARNED the Speed Boots — 20 duel wins! You run faster forever!'],
+    ['moonjump', !!(S.bestRace&&S.bestRace<=80), '🌙 You EARNED Moon Jump — a race finish in 80 seconds or less! You jump higher forever!'],
+    ['parkpack', S.plot.length>=12, '🌳 You EARNED the Park Pack — a 12-piece plot! Its pieces are FREE to place in Build Mode!'],
+    ['castlepack', S.plot.length>=25, '🏰 You EARNED the Castle Pack — a 25-piece plot! Its pieces are FREE to place in Build Mode!'],
+    ['royal', (S.questsDone||0)>=25, '👑 You EARNED the Royal Cosmetics — 25 quests complete! Crown, cape & face wait in the 👤 creator!'],
+  ];
+  for(const c of checks){ if(c[1]&&!shopOwn(c[0])){ grantItem(c[0],'earned'); toast('🏆 '+c[2],4600); } }
+}
+setInterval(checkEarn,1200);
+
+/* ---------------- the shop stall by the plaza + HUD button + panel ---------------- */
+const STALL_POS={x:12.8,z:-3.4};
+(function buildShopStall(){
+  const g=new THREE.Group();
+  box(2.6,0.9,1.2,0xb5722f,0,0.45,0.3,g);
+  [[-1.2,-0.4],[1.2,-0.4],[-1.2,0.9],[1.2,0.9]].forEach(p=>box(0.12,2.0,0.12,0x8a5a2b,p[0],1.0,p[1],g));
+  const c1=box(2.9,0.09,1.8,0x7c4dff,0,2.1,0.25,g); c1.rotation.x=0.1;
+  const c2=box(2.9,0.09,0.6,0xffffff,0,2.16,0.25,g); c2.rotation.x=0.1;
+  const goods=[0xff5d5d,0xffd94d,0x43d17c,0x38b6ff,0xff7eb6]; for(let i=0;i<5;i++) sph(0.16,goods[i],-0.9+i*0.45,1.05,0.3,g);
+  box(0.5,0.5,0.5,0xffd94d,-0.85,1.18,-0.15,g); box(0.4,0.4,0.4,0xc2233f,0.85,1.13,-0.15,g);
+  g.position.set(STALL_POS.x,0,STALL_POS.z); g.rotation.y=-0.5; scene.add(g);
+  const sign=nameSprite('🛍️ SHOP'); sign.scale.set(3.6,0.9,1); sign.position.set(STALL_POS.x,3.05,STALL_POS.z); sign.visible=!visitMode; scene.add(sign);
+})();
+/* The top HUD bar is already full at phone width, so the Shop gets its own
+   big round thumb-zone button, floating above the action buttons. */
+const shopBtn=document.createElement('button'); shopBtn.id='btnShopTop'; shopBtn.title='The Mini Muse City Shop';
+shopBtn.innerHTML='🛍️<small style="font-size:10px;font-weight:900;letter-spacing:.4px">SHOP</small>';
+shopBtn.style.cssText='position:fixed;right:14px;bottom:calc(188px + env(safe-area-inset-bottom));z-index:22;width:68px;height:68px;border-radius:50%;background:#ffd94d;border:3px solid #c9930a;color:#4a3200;font-size:25px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 0 rgba(0,0,0,.3);font-family:inherit;cursor:pointer;line-height:1;';
+document.body.append(shopBtn);
+shopBtn.onclick=()=>{ if(player.driving){ toast('🚗 Park the car first — then shop!'); return; } openShop(); };
+setInterval(()=>{ const hide=visitMode||buildMode||creatorOpen||$('creatorPanel').style.display==='flex';
+  shopBtn.style.display=hide?'none':'flex'; },400);
+document.body.insertAdjacentHTML('beforeend',
+ '<div class="panel" id="shopPanel"><div class="card"><h1>🛍️ Mini Muse City Shop</h1>'+
+ '<h2>Little treasures for big adventures</h2>'+
+ '<p><b>⭐ The golden rule:</b> EVERYTHING in this shop can also be <b>earned by playing</b> — buying is only ever a shortcut, never the only way. Nothing here is needed to win, and your creations are always safe.</p>'+
+ '<p id="shopSoonNote" style="display:none">🧾 Checkout is being set up for buttons marked <b>SOON</b> — the moment their links go live they\'ll whisk you to a safe Stripe checkout. Until then, every treasure below can be earned by playing!</p>'+
+ '<div id="shopRows"></div>'+
+ '<button class="bigbtn gray" id="btnCloseShop">Close</button></div></div>');
+function renderShop(){
+  const wrap=$('shopRows'); wrap.innerHTML='';
+  let anySoon=false;
+  SHOP_ITEMS.forEach(it=>{ const row=document.createElement('div'); row.className='crow';
+    const owned=it.kind==='own'&&shopOwn(it.id);
+    row.innerHTML='<div class="lab" style="width:46px;font-size:27px">'+it.ic+'</div><div class="val" style="font-size:16px">'+it.nm+'<br><small style="font-size:13px">'+it.desc+'<br>🏆 Earn it instead: '+it.earn+'.</small></div>';
+    const b=document.createElement('button'); b.className='nav'; b.style.cssText='width:auto;padding:10px 13px;font-size:16px;white-space:nowrap';
+    if(owned){ b.textContent='✔ Owned'; b.disabled=true; b.style.opacity=0.55; }
+    else { const link=SHOP_LINKS[it.id];
+      if(link){ b.textContent='Buy · $'+it.price.toFixed(2); b.onclick=()=>{ location.href=link; }; }
+      else { anySoon=true; b.textContent='$'+it.price.toFixed(2)+' · SOON';
+        b.onclick=()=>{ toast('🧾 Checkout for the '+it.nm+' is being set up — earn it by playing today! (🏆 '+it.earn+')',3400); }; } }
+    row.append(b); wrap.append(row); });
+  $('shopSoonNote').style.display=anySoon?'block':'none';
+}
+function openShop(){ if(visitMode){ toast('👀 Visiting is look-only — the shop opens in your own city!'); return; }
+  renderShop(); $('shopPanel').style.display='flex'; }
+$('btnCloseShop').onclick=()=>{ $('shopPanel').style.display='none'; };
+window.MMC.openShop=openShop;
+const _doActV21=doAct;
+doAct=function(){ if(!visitMode&&!creatorOpen&&!player.driving&&!buildMode){
+    const q=S.quest; let questFirst=false;
+    if(q&&q.type==='deliver'){ const n=npcs[q.npcIdx]; if(n&&Math.hypot(player.x-n.x,player.z-n.z)<3.2) questFirst=true; }
+    if(q&&q.type==='fetch'&&q.stage==='return'&&nearGiver(q)) questFirst=true;
+    if(!q){ /* quest-givers, the daily quest and helper chats all outrank the stall */
+      if(giverIdx>=0){ const gn=npcs[giverIdx]; if(gn&&Math.hypot(player.x-gn.x,player.z-gn.z)<3.2) questFirst=true; }
+      if(!questFirst&&dailyAvailable()&&Math.hypot(player.x-musePlaza.position.x,player.z-musePlaza.position.z)<3.4) questFirst=true;
+      if(!questFirst){ for(const h of HELPERS){ if(Math.hypot(player.x-h.x,player.z-h.z)<3.0){ questFirst=true; break; } } }
+    }
+    if(!questFirst&&Math.hypot(player.x-STALL_POS.x,player.z-STALL_POS.z)<3.2){ setTimeout(openShop,90); return; } }
+  _doActV21(); };
+window.MMC.doAct=doAct;
+
+/* ---------------- v2.1 Journey + How to Play additions ---------------- */
+const _appendJourneyV21=appendJourneyV2;
+appendJourneyV2=function(){ _appendJourneyV21();
+  const b=$('journeyBody'); if(!b) return;
+  const names={silversword:'🗡️ Silver Sword',armorset:'🛡️ Armor Set',boots:'👢 Speed Boots',moonjump:'🌙 Moon Jump',parkpack:'🌳 Park Pack',castlepack:'🏰 Castle Pack',royal:'👑 Royal Cosmetics'};
+  const owned=Object.keys(names).filter(id=>shopOwn(id));
+  let h='<h3>🛍️ Shop treasures</h3>';
+  h+= owned.length? '<p>'+owned.map(id=>names[id]).join(' · ')+'</p>' : '<p>No shop treasures yet — everything in the 🛍️ Shop can be bought OR earned by playing!</p>';
+  h+='<p>🏆 Earn progress: duels won '+S.wins+'/20 (Speed Boots) · best race '+(S.bestRace?Math.round(S.bestRace)+'s':'—')+' of 80s (Moon Jump) · plot '+S.plot.length+' pieces — 12 (Park Pack), 25 (Castle Pack) · quests '+S.questsDone+'/25 (Royal Cosmetics)</p>';
+  b.innerHTML+=h;
+};
+{ const shopHelp=document.createElement('div');
+  shopHelp.innerHTML='<h3>🛍️ The Shop</h3><p>Tap <b>🛍️ Shop</b> up top — or walk up to the little shop stall by the plaza and tap <b>USE</b> — for coin packs, instant gear, forever boosts, building-piece packs and royal cosmetics. <b>Golden rule: everything in the shop can also be EARNED by playing</b> — win 20 duels for the Speed Boots, finish the race in 80 seconds for Moon Jump, grow your plot for the Park &amp; Castle Packs, and finish 25 quests for the Royal Set. Buying is only a shortcut!</p>';
+  document.querySelector('#helpPanel .card').insertBefore(shopHelp, $('btnCloseHelp')); }
+
+checkEarn();
+window.MMC.shop={items:SHOP_ITEMS, links:SHOP_LINKS, grant:grantItem, own:shopOwn, stall:STALL_POS, royalIdx:{hat:ROYAL_HAT, face:ROYAL_FACE, acc:ROYAL_ACC}, checkEarn};
+</script>
+
 </body>
 </html>
