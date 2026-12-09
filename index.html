@@ -1627,7 +1627,7 @@ window.__mmcJumpV=function(){ return (S.shop&&S.shop.own&&S.shop.own.moonjump)?1
    https://minimusecity.goldtouchstudio.com/?bought=<id>.
    Paste each finished link between the quotes for its id — until then the
    button shows SOON and explains the treasure can be earned by playing. */
-const SHOP_LINKS={ coins500:'', coins2000:'', silversword:'', armorset:'', boots:'', moonjump:'', parkpack:'', castlepack:'', royal:'' };
+const SHOP_LINKS={ coins500:'https://buy.stripe.com/fZu9AVa44aotfVEgYddnW3d', coins2000:'https://buy.stripe.com/cNi9AVccc1RX8tc0ZfdnW3e', silversword:'https://buy.stripe.com/bJe4gB1xy68d10K8rHdnW3f', armorset:'https://buy.stripe.com/00w00l2BC0NTcJseQ5dnW3g', boots:'https://buy.stripe.com/3cI6oJb880NT9xg9vLdnW3h', moonjump:'https://buy.stripe.com/cNi3cxgss68d38ScHXdnW3i', parkpack:'https://buy.stripe.com/8x23cxfoofIN38SfU9dnW3j', castlepack:'https://buy.stripe.com/bJe3cxfoo40524OfU9dnW3k', royal:'https://buy.stripe.com/7sYcN74JK68dfVEbDTdnW3l' };
 const SHOP_ITEMS=[
  {id:'coins500', nm:'Coin Pack — Small', ic:'🪙', price:0.99, kind:'coins', n:500, desc:'+500 🪙 coins, added the moment you return!', earn:'coins pour in from duels, races, quests & digging'},
  {id:'coins2000', nm:'Coin Pack — Large', ic:'💰', price:2.99, kind:'coins', n:2000, desc:'+2,000 🪙 coins — build something BIG!', earn:'coins pour in from duels, races, quests & digging'},
@@ -1855,7 +1855,8 @@ const STYLE_ITEMS=[
  {id:'petacc', nm:"Biscuit's Bandana Set", ic:'🐶', price:0.99, kind:'own', desc:'A red bandana + gold collar for Biscuit. So handsome!', earn:'find Biscuit hiding in the park'},
  {id:'facepack', nm:'Fun Face Pack', ic:'😜', price:0.99, kind:'own', desc:'THREE new faces in the 👤 creator: Silly, Sleepy & Star-Eyes!', earn:'keep a 3-day Daily Quest streak'},
 ];
-const STYLE_IDS={}; STYLE_ITEMS.forEach(it=>{ STYLE_IDS[it.id]=true; SHOP_ITEMS.push(it); SHOP_BY_ID[it.id]=it; SHOP_LINKS[it.id]=''; });
+const STYLE_LINKS={ outfit_hoodie:'https://buy.stripe.com/dRmcN7gss0NT7p89vLdnW3m', outfit_hawaii:'https://buy.stripe.com/cNi4gB5NO2W1aBkfU9dnW3n', outfit_tux:'https://buy.stripe.com/6oU00l9001RX7p837ndnW3o', hat_cowboy:'https://buy.stripe.com/5kQdRbfoo0NT10K7nDdnW3p', hat_tophat:'https://buy.stripe.com/14A8wRfoo1RXfVE7nDdnW3q', hat_flower:'https://buy.stripe.com/9B614p0tu8glbFogYddnW3r', cape_hero:'https://buy.stripe.com/eVq00l0tu7chcJsgYddnW3s', cape_shadow:'https://buy.stripe.com/00w7sN4JKcwB6l46jzdnW3t', carpaint:'https://buy.stripe.com/5kQ9AVa44cwB38S4brdnW3u', plottrim:'https://buy.stripe.com/eVqcN73FG5495h0fU9dnW3v', petacc:'https://buy.stripe.com/00waEZ1xy68ddNw4brdnW3w', facepack:'https://buy.stripe.com/5kQ14pccc7ch9xg5fvdnW3x' };
+const STYLE_IDS={}; STYLE_ITEMS.forEach(it=>{ STYLE_IDS[it.id]=true; SHOP_ITEMS.push(it); SHOP_BY_ID[it.id]=it; SHOP_LINKS[it.id]=STYLE_LINKS[it.id]||''; });
 
 /* ---------------- creator shelves (indices line up with the v1/v2.1 arrays) ---------------- */
 const SHIRT_HOODIE=SHIRTS.push('Hoodie')-1, SHIRT_HAWAII=SHIRTS.push('Hawaiian')-1, SHIRT_TUX=SHIRTS.push('Tuxedo')-1;
@@ -1961,6 +1962,19 @@ checkEarnStyle();
 window.MMC.style={items:STYLE_ITEMS, grant:grantItem, applyCarPaint, applyPlotTrim, applyPetAcc,
   idx:{hoodie:SHIRT_HOODIE, hawaii:SHIRT_HAWAII, tux:SHIRT_TUX, cowboy:HAT_COWBOY, tophat:HAT_TOPHAT, flower:HAT_FLOWER,
        silly:FACE_SILLY, sleepy:FACE_SLEEPY, star:FACE_STAR, hero:ACC_HERO, shadow:ACC_SHADOW}};
+</script>
+<script>
+/* =====================================================================
+   MINI MUSE CITY v2.3 — MMC_V23
+   STRIPE LINKS WIRED (2026-12-08): all 21 Payment Links (9 treasures +
+   12 personalization) were created in the Stripe Dashboard on the LIVE
+   FL Bean account (acct_1OTvZBQ9Ru2IMn5T), each redirecting back to
+   https://minimusecity.goldtouchstudio.com/?bought=<id>, and are now
+   pasted into SHOP_LINKS / STYLE_LINKS above. Every shop button is a
+   live Buy button — no more SOON. Earn paths and the golden rule are
+   unchanged: buying is only ever a shortcut.
+   ===================================================================== */
+window.MMC.version='MMC_V23';
 </script>
 
 </body>
