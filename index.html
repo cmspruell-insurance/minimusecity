@@ -39,7 +39,8 @@
            padding:10px 18px; border-radius:14px; font-weight:800; font-size:16px; text-align:center; opacity:0; pointer-events:none;
            transition:opacity .25s; max-width:92vw; border:2px solid #ffd94d; }
   #bubble { position:fixed; left:50%; bottom:196px; transform:translateX(-50%); z-index:25; width:min(430px,92vw);
-           background:#fff; border:3px solid #26306b; border-radius:16px; padding:12px 14px; display:none; box-shadow:0 6px 0 rgba(20,26,52,.35); }
+           background:#fff; border:3px solid #26306b; border-radius:16px; padding:12px 14px; display:none; box-shadow:0 6px 0 rgba(20,26,52,.35); pointer-events:none; }
+  #bubble button { pointer-events:auto; }
   #bubble .who { font-weight:900; color:#7c4dff; font-size:14px; margin-bottom:2px; }
   #bubble .txt { font-size:16px; color:#22284d; line-height:1.35; }
   #bubble button { margin-top:8px; background:#7c4dff; color:#fff; border:none; border-bottom:3px solid #4a2a99; border-radius:10px;
@@ -267,6 +268,15 @@ function faceTexture(face, skin){
   g.fillStyle='rgba(255,110,140,.45)'; g.beginPath(); g.ellipse(24,84,9,6,0,0,7); g.ellipse(104,84,9,6,0,0,7); g.fill();
   const t=new THREE.CanvasTexture(c); return t;
 }
+/* v3: round-head face texture — the proven flat face design is drawn into the
+   front quarter (u 0..0.5, centred on u=0.25 = +Z) of an equirect canvas so it
+   wraps a sphere head with the face front and centre. */
+function faceTextureRound(face, skin){
+  const c=document.createElement('canvas'); c.width=256; c.height=128; const g=c.getContext('2d');
+  g.fillStyle='#'+skin.toString(16).padStart(6,'0'); g.fillRect(0,0,256,128);
+  const flat=faceTexture(face, skin); g.drawImage(flat.image,0,0);
+  const t=new THREE.CanvasTexture(c); return t;
+}
 function shirtTexture(style,color){
   const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
   g.fillStyle='#'+color.toString(16).padStart(6,'0'); g.fillRect(0,0,128,128);
@@ -291,71 +301,80 @@ function makeSword(tier, style){
 function makeAvatar(cfg, swordTier){
   const g=new THREE.Group();
   const skin=new THREE.MeshLambertMaterial({color:SKINS[cfg.skin]});
-  const shirtM=new THREE.MeshLambertMaterial({map:shirtTexture(cfg.shirt,SHIRT_COLORS[cfg.shirtColor])});
+  /* v3 rounder body: cylinder torso (shirt texture offset half a turn so the
+     design's front lands on the front), sphere head, capsule limbs. */
+  const shirtTex=shirtTexture(cfg.shirt,SHIRT_COLORS[cfg.shirtColor]);
+  shirtTex.wrapS=THREE.RepeatWrapping; shirtTex.offset.x=0.5;
+  const shirtM=new THREE.MeshLambertMaterial({map:shirtTex});
   const shirtPlain=new THREE.MeshLambertMaterial({color:SHIRT_COLORS[cfg.shirtColor]});
   const pantsM=new THREE.MeshLambertMaterial({color:PANTS_COLORS[cfg.pantsColor]});
   const hairM=new THREE.MeshLambertMaterial({color:HAIR_COLORS[cfg.hairColor]});
-  // legs
-  const legL=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.62,0.3),pantsM); legL.position.set(-0.16,0.31,0);
-  const legR=legL.clone(); legR.position.x=0.16; g.add(legL,legR);
   const shoeM=new THREE.MeshLambertMaterial({color:0x333a55});
-  const shL=new THREE.Mesh(new THREE.BoxGeometry(0.27,0.12,0.4),shoeM); shL.position.set(-0.16,0.06,0.04);
-  const shR=shL.clone(); shR.position.x=0.16; g.add(shL,shR);
-  // torso
-  const torso=new THREE.Mesh(new THREE.BoxGeometry(0.78,0.78,0.42),shirtM); torso.position.y=1.01; g.add(torso);
+  // legs (pivot at the hip, rounded shoe blob rides along)
+  function leg(side){
+    const pivot=new THREE.Group(); pivot.position.set(0.16*side,0.64,0);
+    const l=new THREE.Mesh(new THREE.CylinderGeometry(0.115,0.13,0.56,10),pantsM); l.position.y=-0.28; pivot.add(l);
+    const sh=new THREE.Mesh(new THREE.SphereGeometry(0.145,10,8),shoeM); sh.scale.set(1,0.62,1.5); sh.position.set(0,-0.56,0.05); pivot.add(sh);
+    g.add(pivot); return pivot;
+  }
+  const legL=leg(-1), legR=leg(1);
+  // torso — a softly rounded barrel with shoulder caps
+  const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.40,0.37,0.78,16),shirtM); torso.position.y=1.01; torso.scale.set(1,1,0.68); g.add(torso);
+  [-1,1].forEach(sd=>{ const sh=new THREE.Mesh(new THREE.SphereGeometry(0.155,10,8),shirtPlain); sh.position.set(0.36*sd,1.34,0); g.add(sh); });
   // arms (pivot at shoulder)
   function arm(side){
-    const pivot=new THREE.Group(); pivot.position.set(0.48*side,1.32,0);
-    const a=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.72,0.28), cfg.shirt===0?skin:shirtPlain); a.position.y=-0.3; pivot.add(a);
-    const hand=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.16,0.26),skin); hand.position.y=-0.68; pivot.add(hand);
+    const pivot=new THREE.Group(); pivot.position.set(0.47*side,1.33,0);
+    const a=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.115,0.62,10), cfg.shirt===0?skin:shirtPlain); a.position.y=-0.27; pivot.add(a);
+    const hand=new THREE.Mesh(new THREE.SphereGeometry(0.125,10,8),skin); hand.position.y=-0.62; pivot.add(hand);
     g.add(pivot); return pivot;
   }
   const armL=arm(-1), armR=arm(1);
-  // head with face on +Z face
-  const faceTex=faceTexture(cfg.face, SKINS[cfg.skin]);
-  const headMats=[skin,skin,skin,skin,new THREE.MeshLambertMaterial({map:faceTex}),skin];
-  const head=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.58,0.58),headMats); head.position.y=1.7; g.add(head);
-  // hair styles
+  // head — a proper round head, face wrapped to the front
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.335,20,16), new THREE.MeshLambertMaterial({map:faceTextureRound(cfg.face, SKINS[cfg.skin])}));
+  head.scale.set(1,1.08,0.96); head.position.y=1.74; g.add(head);
+  // hair styles — v3: dome caps that hug the round head
   const hair=new THREE.Group();
-  if(cfg.hairStyle===0){ const h=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.14,0.62),hairM); h.position.y=2.03; hair.add(h); }
-  if(cfg.hairStyle===1){ for(let i=-2;i<=2;i++){ const s=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.34,4),hairM); s.position.set(i*0.13,2.14,0); hair.add(s);} const h=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.1,0.62),hairM); h.position.y=2.0; hair.add(h); }
-  if(cfg.hairStyle===2){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.17,10,8),hairM); b.position.set(0,2.12,-0.1); hair.add(b); const h=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.12,0.62),hairM); h.position.y=2.02; hair.add(h); }
-  if(cfg.hairStyle===3){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.3,0.62),hairM); m.position.y=2.13; hair.add(m); }
-  if(cfg.hairStyle===5){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.66,0.14),hairM); b.position.set(0,1.78,-0.26); hair.add(b); const t=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.14,0.62),hairM); t.position.y=2.03; hair.add(t); }
+  const cap=(tl)=>{ const h=new THREE.Mesh(new THREE.SphereGeometry(0.352,16,10,0,Math.PI*2,0,tl),hairM); h.position.y=1.74; h.scale.set(1,1.08,0.96); hair.add(h); return h; };
+  if(cfg.hairStyle===0){ cap(0.95); }
+  if(cfg.hairStyle===1){ cap(0.8); for(let i=-2;i<=2;i++){ const s=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.3,6),hairM); s.position.set(i*0.12,2.12-Math.abs(i)*0.035,0); s.rotation.z=-i*0.16; hair.add(s);} }
+  if(cfg.hairStyle===2){ cap(1.0); const b=new THREE.Mesh(new THREE.SphereGeometry(0.15,10,8),hairM); b.position.set(0,2.14,-0.1); hair.add(b); }
+  if(cfg.hairStyle===3){ const m=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.3,0.52),hairM); m.position.y=2.16; hair.add(m); }
+  if(cfg.hairStyle===5){ cap(1.05); const b=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.62,0.12),hairM); b.position.set(0,1.6,-0.29); hair.add(b);
+    [-1,1].forEach(sd=>{ const lk=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.095,0.5,8),hairM); lk.position.set(0.31*sd,1.56,-0.02); hair.add(lk); }); }
   g.add(hair);
-  // hats
-  if(cfg.hat===1){ const cap=new THREE.Group(); const top=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.16,0.64),new THREE.MeshLambertMaterial({color:0xff5d5d})); top.position.y=2.08; cap.add(top);
-    const brim=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.06,0.34),new THREE.MeshLambertMaterial({color:0xd93b3b})); brim.position.set(0,2.02,0.46); cap.add(brim); g.add(cap); }
-  if(cfg.hat===2){ const b=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.3,0.64),new THREE.MeshLambertMaterial({color:0x38b6ff})); b.position.y=2.1; g.add(b);
-    const pom=new THREE.Mesh(new THREE.SphereGeometry(0.11,8,8),new THREE.MeshLambertMaterial({color:0xffffff})); pom.position.y=2.3; g.add(pom); }
-  if(cfg.hat===3){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.36,0.36,0.22,8),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.12; cr.add(band);
-    for(let i=0;i<4;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.22,4),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/4*Math.PI*2; p.position.set(Math.cos(a)*0.28,2.32,Math.sin(a)*0.28); cr.add(p);} g.add(cr); }
-  if(cfg.hat===4){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.42,0.85,10),new THREE.MeshLambertMaterial({color:0x7c4dff})); cone.position.y=2.4; g.add(cone);
-    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,12),new THREE.MeshLambertMaterial({color:0x5e35c9})); brim.position.y=2.0; g.add(brim); }
-  if(cfg.hat===5){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.6,10),new THREE.MeshLambertMaterial({color:0xff7eb6})); cone.position.y=2.3; g.add(cone); }
-  if(cfg.hat===6){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.38,0.26,8),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.14; cr.add(band);
-    for(let i=0;i<5;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.3,4),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/5*Math.PI*2; p.position.set(Math.cos(a)*0.29,2.4,Math.sin(a)*0.29); cr.add(p);}
-    const gems=[0xd94f30,0x38b6ff,0x43d17c,0xff7eb6]; for(let i=0;i<4;i++){ const a=(i+0.5)/4*Math.PI*2; const gm=new THREE.Mesh(new THREE.SphereGeometry(0.055,6,6),new THREE.MeshLambertMaterial({color:gems[i],emissive:0x333333})); gm.position.set(Math.cos(a)*0.37,2.14,Math.sin(a)*0.37); cr.add(gm);} g.add(cr); }
-  if(cfg.hat===7){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,14),new THREE.MeshLambertMaterial({color:0xc9a06a})); brim.position.y=2.02; g.add(brim);
-    const top=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.34,0.32,10),new THREE.MeshLambertMaterial({color:0x8a5a2b})); top.position.y=2.2; g.add(top);
-    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.345,0.345,0.07,10),new THREE.MeshLambertMaterial({color:0x5b3a17})); band.position.y=2.07; g.add(band); }
-  if(cfg.hat===8){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.46,0.05,14),new THREE.MeshLambertMaterial({color:0x23232e})); brim.position.y=2.02; g.add(brim);
-    const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.29,0.55,12),new THREE.MeshLambertMaterial({color:0x23232e})); tube.position.y=2.32; g.add(tube);
-    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.09,12),new THREE.MeshLambertMaterial({color:0xe8a400})); band.position.y=2.1; g.add(band); }
-  if(cfg.hat===9){ const cols=[0xff7eb6,0xffd94d,0xffffff,0xb78bff,0xff9d5c]; for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; const f=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,8),new THREE.MeshLambertMaterial({color:cols[i%5]})); f.position.set(Math.cos(a)*0.3,2.06,Math.sin(a)*0.3); g.add(f); } }
+  // hats — v3 positions/sizes fitted to the round head (top ≈ y2.10, r ≈ 0.34)
+  if(cfg.hat===1){ const cap=new THREE.Group(); const top=new THREE.Mesh(new THREE.SphereGeometry(0.352,14,8,0,Math.PI*2,0,1.25),new THREE.MeshLambertMaterial({color:0xff5d5d})); top.position.y=1.74; top.scale.set(1,1.08,0.96); cap.add(top);
+    const brim=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.05,0.3),new THREE.MeshLambertMaterial({color:0xd93b3b})); brim.position.set(0,2.03,0.42); cap.add(brim); g.add(cap); }
+  if(cfg.hat===2){ const b=new THREE.Mesh(new THREE.SphereGeometry(0.358,14,8,0,Math.PI*2,0,1.6),new THREE.MeshLambertMaterial({color:0x38b6ff})); b.position.y=1.74; b.scale.set(1,1.08,0.96); g.add(b);
+    const pom=new THREE.Mesh(new THREE.SphereGeometry(0.11,8,8),new THREE.MeshLambertMaterial({color:0xffffff})); pom.position.y=2.2; g.add(pom); }
+  if(cfg.hat===3){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.31,0.22,10),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.13; cr.add(band);
+    for(let i=0;i<4;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.08,0.22,5),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/4*Math.PI*2; p.position.set(Math.cos(a)*0.24,2.33,Math.sin(a)*0.24); cr.add(p);} g.add(cr); }
+  if(cfg.hat===4){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.85,12),new THREE.MeshLambertMaterial({color:0x7c4dff})); cone.position.y=2.45; g.add(cone);
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.05,14),new THREE.MeshLambertMaterial({color:0x5e35c9})); brim.position.y=2.05; g.add(brim); }
+  if(cfg.hat===5){ const cone=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.6,12),new THREE.MeshLambertMaterial({color:0xff7eb6})); cone.position.y=2.35; g.add(cone); }
+  if(cfg.hat===6){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.315,0.325,0.26,10),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.15; cr.add(band);
+    for(let i=0;i<5;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.08,0.3,5),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/5*Math.PI*2; p.position.set(Math.cos(a)*0.25,2.42,Math.sin(a)*0.25); cr.add(p);}
+    const gems=[0xd94f30,0x38b6ff,0x43d17c,0xff7eb6]; for(let i=0;i<4;i++){ const a=(i+0.5)/4*Math.PI*2; const gm=new THREE.Mesh(new THREE.SphereGeometry(0.05,6,6),new THREE.MeshLambertMaterial({color:gems[i],emissive:0x333333})); gm.position.set(Math.cos(a)*0.325,2.15,Math.sin(a)*0.325); cr.add(gm);} g.add(cr); }
+  if(cfg.hat===7){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.05,16),new THREE.MeshLambertMaterial({color:0xc9a06a})); brim.position.y=2.05; g.add(brim);
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.31,0.32,12),new THREE.MeshLambertMaterial({color:0x8a5a2b})); top.position.y=2.21; g.add(top);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.315,0.315,0.07,12),new THREE.MeshLambertMaterial({color:0x5b3a17})); band.position.y=2.09; g.add(band); }
+  if(cfg.hat===8){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.05,16),new THREE.MeshLambertMaterial({color:0x23232e})); brim.position.y=2.05; g.add(brim);
+    const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.27,0.55,14),new THREE.MeshLambertMaterial({color:0x23232e})); tube.position.y=2.34; g.add(tube);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.28,0.09,14),new THREE.MeshLambertMaterial({color:0xe8a400})); band.position.y=2.12; g.add(band); }
+  if(cfg.hat===9){ const cols=[0xff7eb6,0xffd94d,0xffffff,0xb78bff,0xff9d5c]; for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; const f=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,8),new THREE.MeshLambertMaterial({color:cols[i%5]})); f.position.set(Math.cos(a)*0.29,2.09,Math.sin(a)*0.29); g.add(f); } }
   // accessories
   if(cfg.acc===1||cfg.acc===2){ const gm=new THREE.MeshLambertMaterial({color:cfg.acc===2?0x16162e:0x333333});
-    const l=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.04),gm); l.position.set(-0.16,1.74,0.3); const r=l.clone(); r.position.x=0.16; g.add(l,r); }
-  if(cfg.acc===3){ const bp=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.62,0.2),new THREE.MeshLambertMaterial({color:0xd94f30})); bp.position.set(0,1.05,-0.32); g.add(bp); }
-  if(cfg.acc===4){ const sc=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.16,0.5),new THREE.MeshLambertMaterial({color:0xffd94d})); sc.position.y=1.44; g.add(sc); }
-  if(cfg.acc===5){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0xc2233f})); cape.position.set(0,0.95,-0.28); cape.rotation.x=0.1; g.add(cape);
-    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
-  if(cfg.acc===6){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0x2b6fd9})); cape.position.set(0,0.95,-0.28); cape.rotation.x=0.1; g.add(cape);
-    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
-  if(cfg.acc===7){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.76,1.35,0.07),new THREE.MeshLambertMaterial({color:0x2a2140})); cape.position.set(0,0.85,-0.28); cape.rotation.x=0.08; g.add(cape);
-    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0x7a4fd0})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
+    const l=new THREE.Mesh(new THREE.BoxGeometry(0.19,0.15,0.04),gm); l.position.set(-0.145,1.8,0.3); const r=l.clone(); r.position.x=0.145; g.add(l,r); }
+  if(cfg.acc===3){ const bp=new THREE.Mesh(new THREE.BoxGeometry(0.56,0.62,0.2),new THREE.MeshLambertMaterial({color:0xd94f30})); bp.position.set(0,1.05,-0.35); g.add(bp); }
+  if(cfg.acc===4){ const sc=new THREE.Mesh(new THREE.TorusGeometry(0.23,0.075,8,16),new THREE.MeshLambertMaterial({color:0xffd94d})); sc.rotation.x=Math.PI/2; sc.position.y=1.47; g.add(sc); }
+  if(cfg.acc===5){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0xc2233f})); cape.position.set(0,0.95,-0.31); cape.rotation.x=0.1; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.29); g.add(clasp); }
+  if(cfg.acc===6){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0x2b6fd9})); cape.position.set(0,0.95,-0.31); cape.rotation.x=0.1; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.29); g.add(clasp); }
+  if(cfg.acc===7){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.76,1.35,0.07),new THREE.MeshLambertMaterial({color:0x2a2140})); cape.position.set(0,0.85,-0.31); cape.rotation.x=0.08; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0x7a4fd0})); clasp.position.set(0,1.42,-0.29); g.add(clasp); }
   // sword in right hand
-  const sword=makeSword(swordTier||0, cfg.swordStyle); sword.position.set(0,-0.72,0.06); sword.rotation.x=0.35; armR.add(sword);
+  const sword=makeSword(swordTier||0, cfg.swordStyle); sword.position.set(0,-0.66,0.05); sword.rotation.x=0.35; armR.add(sword);
   g.userData={armL,armR,legL,legR,head,sword};
   return g;
 }
@@ -832,13 +851,19 @@ helpBtn.onclick=()=>{ if(buildHelpT>0){ buildHelpT=0; helpBtn.textContent='✦ M
 
 /* ---------------- Biscuit the dog (findable buddy) ---------------- */
 function makeDog(){
-  const g=new THREE.Group(); const fur=M(0xd9a066), dark=M(0x8a5a2b);
-  const body=box(0.62,0.4,0.34,0xd9a066,0,0.42,0,g);
-  const head=box(0.34,0.32,0.32,0xd9a066,0.42,0.62,0,g); box(0.18,0.14,0.2,0xf2c89b,0.36,0.8,0,g);
-  const e1=box(0.1,0.24,0.06,0x8a5a2b,-0.2,0.66,0,g), e2=box(0.1,0.24,0.06,0x8a5a2b,0.2,0.66,0,g);
-  [[-0.22,0.12],[0.22,0.12],[-0.22,-0.12],[0.22,-0.12]].forEach(p=>box(0.11,0.26,0.11,0x8a5a2b,p[0],0.13,p[1],g));
-  const tail=box(0.09,0.09,0.34,0xd9a066,0,0.55,-0.3,g); tail.geometry.translate(0,0,-0.12);
-  const spot=box(0.3,0.41,0.2,0xffffff,-0.14,0.42,0.02,g);
+  /* v3: a rounder Biscuit — sphere body/head, and he finally faces +Z, the
+     way he actually walks (the old box pup's head was offset sideways). */
+  const g=new THREE.Group(); const furM=M(0xd9a066), darkM=M(0x8a5a2b), creamM=M(0xf2c89b);
+  const body=new THREE.Mesh(new THREE.SphereGeometry(0.30,14,12),furM); body.scale.set(0.72,0.78,1.25); body.position.y=0.44; g.add(body);
+  const spot=new THREE.Mesh(new THREE.SphereGeometry(0.19,10,8),M(0xffffff)); spot.scale.set(0.75,0.65,1.1); spot.position.set(-0.12,0.54,0.0); g.add(spot);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.21,14,12),furM); head.position.set(0,0.63,0.36); g.add(head);
+  const snout=new THREE.Mesh(new THREE.SphereGeometry(0.11,10,8),creamM); snout.scale.set(0.9,0.72,1.15); snout.position.set(0,0.57,0.53); g.add(snout);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(0.045,8,6),M(0x333333)); nose.position.set(0,0.61,0.64); g.add(nose);
+  [-1,1].forEach(sd=>{ const ear=new THREE.Mesh(new THREE.SphereGeometry(0.11,8,8),darkM); ear.scale.set(0.45,1.05,0.7); ear.position.set(0.155*sd,0.76,0.33); ear.rotation.z=0.25*sd; g.add(ear);
+    const eye=new THREE.Mesh(new THREE.SphereGeometry(0.028,6,6),M(0x222222)); eye.position.set(0.085*sd,0.68,0.53); g.add(eye); });
+  [[-0.13,0.16],[0.13,0.16],[-0.13,-0.16],[0.13,-0.16]].forEach(p=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.055,0.26,8),darkM); l.position.set(p[0],0.13,p[1]); g.add(l); });
+  const tail=new THREE.Group(); tail.position.set(0,0.56,-0.34);
+  const tm=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,0.32,8),furM); tm.position.set(0,0.1,-0.08); tm.rotation.x=-0.7; tail.add(tm); g.add(tail);
   g.userData={tail};
   return g;
 }
@@ -978,27 +1003,41 @@ function animate(){
     if(race.active) $('raceTime').textContent=fmtTime(performance.now()-race.t0), $('raceInfo').textContent='Gate '+race.next+'/8 · Best '+(S.bestRace?fmtTime(S.bestRace):'—');
   } else {
     /* --- walking --- */
-    const moving=Math.hypot(iv.x,iv.y)>0.12;
+    /* v3: velocity-smoothed walking — speed eases in and out (accel/decel) and
+       turning is a curve, not a snap. Top speeds are unchanged (incl. the
+       Speed Boots hook and the pickup boost); only the feel changed. */
+    const ivMag=Math.hypot(iv.x,iv.y), moving=ivMag>0.12&&!buildMode;
     const spd=(player.speedBoost>0?9.6:(window.__mmcWalkSpeed?window.__mmcWalkSpeed():6.2));
-    if(moving&&!buildMode){
-      const want=Math.atan2(iv.x,iv.y);
-      let diff=((want-player.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
-      player.heading+=diff*Math.min(1,dt*14);
-      const mx=Math.sin(player.heading)*spd*dt*Math.hypot(iv.x,iv.y), mz=Math.cos(player.heading)*spd*dt*Math.hypot(iv.x,iv.y);
+    if(player.vel===undefined) player.vel=0;
+    const targetV=moving? spd*Math.min(1,ivMag) : 0;
+    const accelRate=targetV>player.vel? 26 : 34;
+    player.vel+=clamp(targetV-player.vel, -accelRate*dt, accelRate*dt);
+    if(player.vel>0.02){
+      if(moving){ const want=Math.atan2(iv.x,iv.y);
+        let diff=((want-player.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
+        player.heading+=diff*Math.min(1,dt*11); }
+      const mx=Math.sin(player.heading)*player.vel*dt, mz=Math.cos(player.heading)*player.vel*dt;
       const res=collideMove(player.x+mx,player.z+mz,0.55); player.x=res.x; player.z=res.z;
-      player.walkPhase+=dt*spd*1.6;
+      player.walkPhase+=dt*player.vel*1.6;
     }
     const gh=groundHeight(player.x,player.z);
     if(player.y>gh||player.vy>0){ player.y+=player.vy*dt; player.vy-=24*dt; if(player.y<=gh){ player.y=gh; player.vy=0; } }
     else player.y=gh;
     /* animate avatar */
-    const ud=playerMesh.userData, sw=moving?Math.sin(player.walkPhase)*0.65:0;
+    const ud=playerMesh.userData, sw=player.vel>0.25?Math.sin(player.walkPhase)*0.65*Math.min(1,player.vel/6.2):0;
     ud.legL.rotation.x=sw; ud.legR.rotation.x=-sw;
     if(player.swing>0){ const p=1-player.swing/0.28; ud.armR.rotation.x=-2.4*Math.sin(p*Math.PI); }
     else ud.armR.rotation.x=-sw;
     ud.armL.rotation.x=sw;
     playerMesh.position.set(player.x,player.y,player.z); playerMesh.rotation.y=player.heading;
-    if(player.invuln>0) playerMesh.visible=(Math.floor(t*14)%2===0); else if(!playerMesh.visible) playerMesh.visible=true;
+    /* v3 fix: the old invulnerability blink toggled playerMesh.visible at 14Hz — the "blinks funny"
+       half of Christopher's NPC bug report. The player now stays solid and flashes warm instead. */
+    if(player.invuln>0){ playerMesh.visible=true; const fl=Math.floor(t*10)%2===0;
+      playerMesh.traverse(o=>{ if(o.isMesh&&o.material&&o.material.emissive) o.material.emissive.setHex(fl?0x7a1420:0x000000); });
+      playerMesh.userData._flash=true; }
+    else if(playerMesh.userData._flash){ playerMesh.userData._flash=false;
+      playerMesh.traverse(o=>{ if(o.isMesh&&o.material&&o.material.emissive) o.material.emissive.setHex(0x000000); }); }
+    if(!playerMesh.visible && !player.driving) playerMesh.visible=true;
   }
   /* --- parked cars idle --- */
   for(const c of cars){ if(c!==player.driving){ c.mesh.position.set(c.x,0,c.z); c.mesh.rotation.y=c.heading; } }
@@ -1031,10 +1070,12 @@ function animate(){
       const tx=n.tx??n.home.x, tz=n.tz??n.home.z, dd=Math.hypot(tx-n.x,tz-n.z);
       if(dd>0.6){ mvx=(tx-n.x)/dd; mvz=(tz-n.z)/dd; sp=1.7; }
     }
-    if(sp>0){ const want=Math.atan2(mvx,mvz); let diff=((want-n.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
+    /* v3: NPCs ease in and out of their stride too (no instant starts/stops) */
+    n.vel=lerp(n.vel||0, sp, Math.min(1,dt*6));
+    if(n.vel>0.05){ const want=Math.atan2(mvx,mvz); let diff=((want-n.heading+Math.PI*3)%(Math.PI*2))-Math.PI;
       n.heading+=diff*Math.min(1,dt*8);
-      const res=collideMove(n.x+Math.sin(n.heading)*sp*dt, n.z+Math.cos(n.heading)*sp*dt, 0.55);
-      n.x=res.x; n.z=res.z; n.walkPhase=(n.walkPhase||0)+dt*sp*1.7;
+      const res=collideMove(n.x+Math.sin(n.heading)*n.vel*dt, n.z+Math.cos(n.heading)*n.vel*dt, 0.55);
+      n.x=res.x; n.z=res.z; n.walkPhase=(n.walkPhase||0)+dt*n.vel*1.7;
       const s2=Math.sin(n.walkPhase)*0.5; ud.legL.rotation.x=s2; ud.legR.rotation.x=-s2; ud.armL.rotation.x=-s2;
       if(n.wave<=0) ud.armR.rotation.x=s2;
     }
@@ -1113,10 +1154,9 @@ if(visitMode){
   $('visitBanner').style.display='block';
   toast('👀 Welcome to your friend\'s Mini Muse City! Look around — visiting is read-only.',4200);
 } else if(!S.seenIntro){
-  player.x=10; player.z=13; player.heading=2.8; openCreator(false);
+  player.x=10; player.z=13; player.heading=2.8; window.__mmcNewSave=true; /* v3: no creator wall and no help wall at start — the meadow opening (v3 block) takes it from here */
 } else {
-  let howto=true; try{ howto=localStorage.getItem(HOWTO_KEY)!=='off'; }catch(e){}
-  if(howto) $('helpPanel').style.display='flex';
+  window.__mmcNewSave=false; /* v3: How to Play stays as a buried reference behind the ❓ button; it never walls the start */
 }
 animate();
 
@@ -1897,9 +1937,10 @@ function applyPlotTrim(){ if(!shopOwn('plottrim')||trimGroup) return !!trimGroup
   scene.add(trimGroup); window.__plotTrimApplied=true; return true; }
 let petAccAdded=false;
 function applyPetAcc(){ if(!shopOwn('petacc')||petAccAdded) return petAccAdded; const grp=new THREE.Group();
-  box(0.22,0.1,0.4,0xffd94d,0.3,0.56,0,grp);
-  box(0.1,0.24,0.34,0xe23b3b,0.27,0.42,0,grp);
-  const tail=box(0.05,0.3,0.28,0xe23b3b,0.13,0.42,0,grp); tail.rotation.z=0.5;
+  /* v3: coordinates re-fitted to the round, +Z-facing Biscuit (collar at his neck) */
+  box(0.36,0.09,0.36,0xffd94d,0,0.58,0.33,grp);
+  box(0.3,0.22,0.06,0xe23b3b,0,0.44,0.47,grp);
+  const tail=box(0.16,0.1,0.16,0xe23b3b,0,0.67,0.33,grp); tail.rotation.z=0.5;
   grp.name='petacc'; dog.mesh.add(grp); petAccAdded=true; window.__petAccApplied=true; return true; }
 function applyStyle(id){ if(id==='carpaint') applyCarPaint(); else if(id==='plottrim') applyPlotTrim(); else if(id==='petacc') applyPetAcc(); }
 
@@ -1975,6 +2016,410 @@ window.MMC.style={items:STYLE_ITEMS, grant:grantItem, applyCarPaint, applyPlotTr
    unchanged: buying is only ever a shortcut.
    ===================================================================== */
 window.MMC.version='MMC_V23';
+</script>
+
+<script>
+/* =====================================================================
+   MINI MUSE CITY v3 — MMC_V3
+   FOUNDATION REWORK (Christopher's phone feel-test verdict, 2026-12-08):
+   1. NO JOYSTICK — left thumb drags anywhere on the left half to steer
+      (floating origin); right thumb gets ONE context ACTION button
+      (DIG / DUEL / BUILD / TALK / RIDE / PET / SHOP — nearest wins).
+      Desktop keeps WASD/arrows + Space (jump) + E (context action).
+   2. NO CHARACTER CREATOR at start — everyone begins with the one
+      default character; style is earned/bought in play (👤 / 🎨 shelf).
+      Existing saves keep their exact saved appearance.
+   3. NO INSTRUCTION WALL — contextual hint chips appear once each, at
+      the moment of need. How to Play stays behind the ❓ button.
+   4. NPC BUG FIXED — the player no longer blinks (warm flash instead,
+      edited in the v1 loop) and neighbors now politely step aside:
+      passing through a crowd costs the player zero speed and bodies
+      never interpenetrate (separation runs in v3loop below).
+   5. NEW SAVES START IN AN OPEN MEADOW — Biscuit runs up and adopts
+      you, a shovel waits at a sparkle spot, the first dig there is the
+      Welcome Chest, and the town (roads+gates, then buildings) arrives
+      as you place pieces and finish the opening chain. Existing saves
+      keep their city exactly as it was.
+   6+7. Rounder characters and smoothed movement — see the makeAvatar /
+      makeDog / main-loop edits in the v1 code.
+   MENUS (addendum, same verdict): 🎒 Items backpack, 🔨 Build picker,
+      ⚒️ Combine & Craft with recipe discovery (greyed rows name exactly
+      what's missing) and the shovel tool ladder. The old craft logic,
+      costs and economy are reused untouched — this is the interface
+      layer Christopher expected.
+   ===================================================================== */
+window.MMC.version='MMC_V3';
+
+/* ---------------- v3 save defaults (append-only) ---------------- */
+if(!S.v3) S.v3={hints:{}, shovel:false, toolTier:0, chest:false, camp:false, opening:false, townStage:2, dogCoin:false, spawned:false};
+const V3=S.v3;
+const IS_NEW_SAVE = !visitMode && (window.__mmcNewSave===true || !S.seenIntro);
+if(IS_NEW_SAVE && !V3.camp){ V3.camp=true; V3.opening=true; V3.townStage=0; }
+if(!IS_NEW_SAVE && !visitMode && S.seenIntro) V3.shovel=true; /* grandfathered: returning players have been digging all along */
+if(IS_NEW_SAVE){ S.seenIntro=true; saveGame(); } /* the creator is no longer the gate into the game */
+
+/* ---------------- styles for the new controls & menus ---------------- */
+document.head.insertAdjacentHTML('beforeend','<style>'
++'#stick,#btns{display:none!important}'
++'#dragRing{position:fixed;width:104px;height:104px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(255,255,255,.13);z-index:21;display:none;pointer-events:none;transform:translate(-50%,-50%)}'
++'#dragKnob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,217,77,.92);border:3px solid #c9930a;transform:translate(-50%,-50%);box-shadow:0 3px 6px rgba(0,0,0,.35)}'
++'#btnAction{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:23;width:92px;height:92px;border-radius:50%;background:#43d17c;border:4px solid rgba(0,0,0,.25);color:#fff;font-family:inherit;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 5px 0 rgba(0,0,0,.3);cursor:pointer;line-height:1.05;user-select:none;-webkit-user-select:none}'
++'#btnAction .ic{font-size:34px}#btnAction .lb{font-size:13px;letter-spacing:.5px;margin-top:2px}'
++'#btnAction:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.3)}'
++'#btnJump2{position:fixed;right:118px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:23;width:64px;height:64px;border-radius:50%;background:#38b6ff;border:3px solid rgba(0,0,0,.25);color:#fff;font-size:24px;font-weight:900;box-shadow:0 4px 0 rgba(0,0,0,.3);font-family:inherit;cursor:pointer}'
++'#btnJump2:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}'
++'#menuRow{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:23;display:flex;gap:10px}'
++'.mbtn{background:rgba(20,26,52,.92);color:#fff;border:2px solid #ffd94d;border-radius:999px;padding:10px 15px;font-weight:900;font-size:16px;font-family:inherit;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.35)}'
++'.mbtn:active{transform:translateY(2px)}'
++'#hintChip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(202px + env(safe-area-inset-bottom));z-index:24;max-width:88vw;background:#fff8d6;border:3px solid #c9930a;color:#4a3200;border-radius:16px;padding:10px 40px 10px 14px;font-weight:800;font-size:17px;line-height:1.3;display:none;box-shadow:0 5px 0 rgba(0,0,0,.25);pointer-events:none}'
++'#hintChip button{position:absolute;right:6px;top:6px;width:28px;height:28px;border-radius:50%;border:none;background:#c9930a;color:#fff;font-weight:900;font-size:15px;cursor:pointer;font-family:inherit;pointer-events:auto}'
++'.sheetWrap{position:fixed;inset:0;z-index:38;display:none}'
++'.sheetWrap .bk{position:absolute;inset:0;background:rgba(14,18,40,.45)}'
++'.sheet{position:absolute;left:0;right:0;bottom:0;max-height:68vh;overflow-y:auto;background:#fffdf4;border-top:4px solid #26306b;border-radius:22px 22px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));color:#22284d}'
++'.sheet h2{font-size:22px;color:#26306b;text-align:center}'
++'.sheet h3{font-size:17px;color:#26306b;margin:14px 0 6px}'
++'.sheet .sub{text-align:center;color:#7c4dff;font-weight:800;font-size:14px;margin-bottom:8px}'
++'.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:9px}'
++'.cell{background:#eef1ff;border:2px solid #c6cdf5;border-radius:14px;padding:9px 6px;text-align:center;font-weight:800;font-size:14px}'
++'.cell .ic{font-size:27px}.cell .n{font-size:19px;color:#26306b}'
++'.cell small{display:block;font-weight:700;color:#5a679c;font-size:12px;line-height:1.25}'
++'.rrow{display:flex;align-items:center;gap:9px;background:#eef1ff;border:2px solid #c6cdf5;border-radius:14px;padding:9px 10px;margin:7px 0}'
++'.rrow .ic{font-size:28px;width:40px;text-align:center;flex:none}'
++'.rrow .tx{flex:1;font-weight:800;font-size:15px;line-height:1.3}'
++'.rrow .tx small{display:block;font-weight:700;color:#5a679c;font-size:13px}'
++'.rrow button{flex:none;border:none;border-bottom:3px solid #2b8a52;background:#43d17c;color:#fff;font-weight:900;font-size:15px;border-radius:11px;padding:11px 14px;font-family:inherit;cursor:pointer}'
++'.rrow.miss{opacity:.65}.rrow.miss button{background:#8d99c9;border-bottom-color:#5a679c}'
++'.rrow.owned{border-color:#43d17c}'
++'.need{color:#c0392b;font-weight:900}'
++'</style>');
+
+/* ---------------- DOM: drag ring, ACTION + JUMP, menu row, hint chip, sheets ---------------- */
+document.body.insertAdjacentHTML('beforeend',
+ '<div id="dragRing"><div id="dragKnob"></div></div>'
++'<button id="btnAction"><span class="ic">✋</span><span class="lb">USE</span></button>'
++'<button id="btnJump2">⬆️</button>'
++'<div id="menuRow"><button class="mbtn" id="mItems">🎒 Bag</button><button class="mbtn" id="mCraft">⚒️ Craft</button><button class="mbtn" id="mBuild">🔨 Build</button></div>'
++'<div id="hintChip"><span id="hintTxt"></span><button id="hintX">✕</button></div>'
++'<div class="sheetWrap" id="itemsSheet"><div class="bk"></div><div class="sheet"><h2>🎒 My Bag</h2><div class="sub">Everything you carry — tap a crafted piece to build with it</div><div id="itemsBody"></div><button class="bigbtn gray" id="btnCloseItems">Close</button></div></div>'
++'<div class="sheetWrap" id="craftSheet"><div class="bk"></div><div class="sheet"><h2>⚒️ Combine &amp; Craft</h2><div class="sub">Pick what to make — grey rows tell you exactly what to go find</div><div id="craftBody"></div><button class="bigbtn gray" id="btnCloseCraftMenu">Close</button></div></div>');
+
+/* ---------------- 1) left-thumb drag steering (floating origin) ---------------- */
+const ring=$('dragRing'), dragKnob=$('dragKnob');
+let dragId=null, dragOX=0, dragOY=0; const DRAG_R=46;
+function dragSet(dx,dy){ const d=Math.hypot(dx,dy); if(d>DRAG_R){ dx=dx/d*DRAG_R; dy=dy/d*DRAG_R; }
+  joy.x=dx/DRAG_R; joy.y=dy/DRAG_R;
+  dragKnob.style.transform='translate(calc(-50% + '+dx+'px), calc(-50% + '+dy+'px))'; }
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(visitMode||buildMode||creatorOpen||sheetOpen||e.clientX>innerWidth*0.55) return;
+  dragId=e.pointerId; dragOX=e.clientX; dragOY=e.clientY;
+  ring.style.display='block'; ring.style.left=dragOX+'px'; ring.style.top=dragOY+'px'; dragSet(0,0);
+});
+renderer.domElement.addEventListener('pointermove',e=>{ if(e.pointerId!==dragId) return; dragSet(e.clientX-dragOX, e.clientY-dragOY); });
+const dragEnd=e=>{ if(e.pointerId!==dragId) return; dragId=null; joy.x=0; joy.y=0; ring.style.display='none'; };
+renderer.domElement.addEventListener('pointerup',dragEnd);
+renderer.domElement.addEventListener('pointercancel',dragEnd);
+
+/* ---------------- 2) the ONE context ACTION button ---------------- */
+function distP(x,z){ return Math.hypot(player.x-x,player.z-z); }
+function currentContext(){
+  if(visitMode) return {k:'look', ic:'👀', lb:'LOOK', col:'#7c4dff'};
+  if(player.driving) return {k:'exit', ic:'🚪', lb:'GET OUT', col:'#38b6ff'};
+  for(const n of npcs){ if(n.duelist&&n.state!=='ko'&&distP(n.x,n.z)<2.7) return {k:'duel', ic:'⚔️', lb:'DUEL', col:'#ff5d5d'}; }
+  const q=S.quest;
+  if(q&&q.type==='rescue'&&typeof rescueEnt!=='undefined'&&rescueEnt&&rescueEnt.stage==='stuck'&&distP(rescueEnt.x,rescueEnt.z)<3.0) return {k:'help', ic:'🆘', lb:'HELP', col:'#ff5d5d'};
+  if(digAtPlayer()) return {k:'dig', ic:'⛏️', lb:'DIG', col:'#ffa62b'};
+  for(const c of cars){ if(distP(c.x,c.z)<3.0) return {k:'ride', ic:'🚗', lb:'RIDE', col:'#38b6ff'}; }
+  if(q){ if(q.type==='deliver'){ const n=npcs[q.npcIdx]; if(n&&distP(n.x,n.z)<3.2) return {k:'talk', ic:'📦', lb:'GIVE', col:'#43d17c'}; }
+         if(q.type==='fetch'&&q.stage==='return'&&nearGiver(q)) return {k:'talk', ic:'🎒', lb:'GIVE', col:'#43d17c'}; }
+  if(giverIdx>=0){ const gn=npcs[giverIdx]; if(gn&&distP(gn.x,gn.z)<3.2) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'}; }
+  if(dailyAvailable()&&distP(musePlaza.position.x,musePlaza.position.z)<3.4) return {k:'talk', ic:'📅', lb:'TALK', col:'#43d17c'};
+  if(distP(STALL_POS.x,STALL_POS.z)<3.2) return {k:'shop', ic:'🛍️', lb:'SHOP', col:'#7c4dff'};
+  for(const h of HELPERS){ if(distP(h.x,h.z)<3.0) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'}; }
+  if(distP(musePlaza.position.x,musePlaza.position.z)<3.4||distP(musePlot.position.x,musePlot.position.z)<3.4) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'};
+  if(onPlot()) return {k:'build', ic:'🔨', lb:'BUILD', col:'#ffa62b'};
+  if(dog.found&&distP(dog.x,dog.z)<2.7) return {k:'pet', ic:'🐶', lb:'PET', col:'#ff7eb6'};
+  for(const n of npcs){ if(!n.duelist&&distP(n.x,n.z)<2.6) return {k:'wave', ic:'👋', lb:'WAVE', col:'#43d17c'}; }
+  return {k:'use', ic:'✋', lb:'USE', col:'#43d17c'};
+}
+let petCd=0;
+function petBiscuit(){ const now=Date.now(); if(now-petCd<900) return; petCd=now;
+  dog.hop-=2.4;
+  toast(['❤️','💛','🐾'][Math.floor(Math.random()*3)]+' Biscuit loves that! Tail at full wag.',1300);
+  if(Math.random()<0.22) showBubble('🐶 Biscuit','Woof! (Biscuit is happy. He\'d follow you anywhere — and he still sniffs out coins when they sparkle!)');
+}
+const _doActPrevV3=doAct;
+doAct=function(){
+  if(visitMode||creatorOpen){ _doActPrevV3(); return; }
+  if(player.driving){ _doActPrevV3(); return; }
+  const ctx=currentContext();
+  if(ctx.k==='duel'){ doAttack(); return; }
+  if(ctx.k==='build'){ toggleBuild(); return; }
+  if(ctx.k==='pet'){ petBiscuit(); return; }
+  _doActPrevV3();
+};
+window.MMC.doAct=doAct;
+$('btnAction').addEventListener('pointerdown',e=>{ e.preventDefault(); doAct(); });
+$('btnJump2').addEventListener('pointerdown',e=>{ e.preventDefault(); doJump(); });
+/* label + visibility heartbeat */
+let lastCtxLb='';
+function anyPanelOpen(){ return ['creatorPanel','helpPanel','sharePanel','craftPanel','journeyPanel','shopPanel'].some(id=>$(id).style.display==='flex'); }
+setInterval(()=>{
+  const ctx=currentContext();
+  if(ctx.lb!==lastCtxLb){ lastCtxLb=ctx.lb; $('btnAction').querySelector('.ic').textContent=ctx.ic;
+    $('btnAction').querySelector('.lb').textContent=ctx.lb; $('btnAction').style.background=ctx.col; }
+  const hide=buildMode||creatorOpen||!!sheetOpen||anyPanelOpen();
+  $('btnAction').style.display=hide?'none':'flex';
+  $('btnJump2').style.display=hide?'none':'block';
+  $('menuRow').style.display=hide?'none':'flex';
+},150);
+/* leaving build mode must never resurrect the old stick/buttons */
+const _exitBuildPrev=exitBuild;
+exitBuild=function(){ _exitBuildPrev(); $('stick').style.display='none'; $('btns').style.display='none'; };
+window.MMC.exitBuild=exitBuild;
+
+/* ---------------- menus: sheets ---------------- */
+let sheetOpen=null;
+function openSheet(id){ closeSheets(); sheetOpen=id; $(id).style.display='block';
+  if(id==='itemsSheet') renderItems(); if(id==='craftSheet') renderCraftMenu(); }
+function closeSheets(){ ['itemsSheet','craftSheet'].forEach(i=>{ const el=$(i); if(el) el.style.display='none'; }); sheetOpen=null; }
+document.querySelectorAll('.sheetWrap .bk').forEach(bk=>bk.addEventListener('click',closeSheets));
+$('btnCloseItems').onclick=closeSheets;
+$('btnCloseCraftMenu').onclick=closeSheets;
+$('mItems').onclick=()=>{ if(visitMode){ toast('👀 Visiting is look-only — your bag lives in your own city!'); return; } openSheet('itemsSheet'); };
+$('mCraft').onclick=()=>{ if(visitMode){ toast('👀 Visiting is look-only — crafting lives in your own city!'); return; } openSheet('craftSheet'); };
+$('mBuild').onclick=()=>{ if(buildMode) exitBuild(); else toggleBuild(); };
+/* the top ⛏️ Craft button now opens the Combine & Craft menu too */
+craftBtn.onclick=()=>{ if(visitMode){ toast('👀 Visiting is look-only!'); return; } openSheet('craftSheet'); };
+window.MMC.openCraft=()=>openSheet('craftSheet');
+
+/* ---------------- 🎒 ITEMS — the backpack ---------------- */
+const TOOL_NAMES=['Old Shovel','Stone Shovel','Bronze Shovel','Silver Shovel'];
+const TOOL_BLURB=['found in the grass — digs just fine','sturdier: bonus finds + faster digging','strong: more bonus finds, faster still','gleaming: the most bonus finds, fastest digging'];
+function renderItems(){
+  const mats=[['dirt','🟤','Dirt'],['stone','🪨','Stone'],['bronze','🟠','Bronze'],['silver','⚪','Silver'],['gold','🟡','Gold']];
+  let h='<div class="grid">'+mats.map(m=>'<div class="cell"><div class="ic">'+m[1]+'</div><div class="n">'+(S.inv[m[0]]||0)+'</div><small>'+m[2]+'</small></div>').join('')+'</div>';
+  h+='<h3>🔧 Tools &amp; gear you carry</h3><div class="grid">';
+  h+='<div class="cell"><div class="ic">⛏️</div><small><b>'+(V3.shovel?TOOL_NAMES[V3.toolTier]:'No shovel yet')+'</b><br>'+(V3.shovel?TOOL_BLURB[V3.toolTier]:'something sparkles near camp ✨')+'</small></div>';
+  h+='<div class="cell"><div class="ic">🗡️</div><small><b>'+SWORD_TIERS[S.swordTier].name+' Sword</b><br>'+SWORD_TIERS[S.swordTier].dmg+' damage</small></div>';
+  h+='<div class="cell"><div class="ic">🛡️</div><small>'+(S.gear.hasShield?('<b>Shield</b> · '+S.gear.shieldCharges+' blocks left'):'No shield yet')+'<br>'+(S.gear.helmet?'⛑️ <b>Helmet</b> on':'no helmet')+'</small></div>';
+  h+='<div class="cell"><div class="ic">🪙</div><div class="n">'+S.coins+'</div><small>coins · ⚔️ '+S.wins+' duel wins · 🗺️ '+(S.questsDone||0)+' quests</small></div>';
+  h+='</div>';
+  const crafted=Object.keys(S.crafted||{}).filter(k=>S.crafted[k]>0&&PIECE_BY_ID[k]);
+  h+='<h3>🎁 Crafted pieces — free to place</h3>';
+  h+= crafted.length? '<div class="grid">'+crafted.map(k=>{ const d=PIECE_BY_ID[k]; return '<div class="cell" data-piece="'+k+'" style="cursor:pointer"><div class="ic">'+d.ic+'</div><small><b>'+d.nm+'</b><br>🎁×'+S.crafted[k]+' — tap to build</small></div>'; }).join('')+'</div>'
+    : '<p style="font-weight:700;color:#5a679c;font-size:15px">Nothing crafted yet — dig up materials, then combine them in ⚒️ Craft!</p>';
+  $('itemsBody').innerHTML=h;
+  $('itemsBody').querySelectorAll('[data-piece]').forEach(el=>{ el.onclick=()=>{ const id=el.getAttribute('data-piece'); closeSheets();
+    if(onPlot()){ if(!buildMode) toggleBuild(); selPiece=id; eraseMode=false; const eb=$('btnErase'); if(eb) eb.textContent='🧽 Eraser: Off'; buildPalette(); toast('🔨 '+PIECE_BY_ID[id].nm+' picked — tap a square on your plot!'); }
+    else toast('🔨 Head to your plot — the fenced lot — to place your '+PIECE_BY_ID[id].nm+'!'); }; });
+}
+
+/* ---------------- ⚒️ COMBINE & CRAFT — recipes with discovery ---------------- */
+const TOOL_RECIPES=[
+ {tier:1, nm:'Stone Shovel', cost:{stone:3,dirt:2}},
+ {tier:2, nm:'Bronze Shovel', cost:{bronze:3,stone:2}},
+ {tier:3, nm:'Silver Shovel', cost:{silver:4,bronze:2}},
+];
+const TOOL_BONUS=[0,0.25,0.4,0.6], TOOL_CD=[0.7,0.55,0.42,0.3];
+function missingFor(cost){ const miss=[]; for(const k in cost){ const have=S.inv[k]||0; if(have<cost[k]) miss.push((cost[k]-have)+' more '+MAT_ICON[k]); } return miss; }
+function payCost(cost){ for(const k in cost) S.inv[k]-=cost[k]; updateInv(); }
+function menuRow(parent,ic,nm,small,btnTxt,mode,fn){
+  const row=document.createElement('div'); row.className='rrow'+(mode==='miss'?' miss':'')+(mode==='owned'?' owned':'');
+  row.innerHTML='<div class="ic">'+ic+'</div><div class="tx">'+nm+'<br><small>'+small+'</small></div>';
+  const b=document.createElement('button'); b.textContent=btnTxt;
+  if(mode==='go') b.onclick=fn; else { b.disabled=true; b.style.opacity=0.6; }
+  row.append(b); parent.append(row); return row;
+}
+function menuSection(parent,txt){ const h=document.createElement('h3'); h.textContent=txt; parent.append(h); }
+function costSmall(cost,miss){ return 'Costs '+costText(cost)+(miss.length?' · <span class="need">go find: '+miss.join(', ')+'</span>':' · ✔ you have everything!'); }
+function renderCraftMenu(){
+  const wrap=$('craftBody'); wrap.innerHTML='';
+  const inv=document.createElement('p'); inv.className='sub';
+  inv.textContent='In your bag: '+S.inv.dirt+' 🟤 · '+S.inv.stone+' 🪨 · '+(S.inv.bronze||0)+' 🟠 · '+(S.inv.silver||0)+' ⚪ · '+S.inv.gold+' 🟡';
+  wrap.append(inv);
+  /* tools — the shovel ladder */
+  menuSection(wrap,'🔧 Tools — a better shovel digs faster and finds more');
+  if(!V3.shovel) menuRow(wrap,'✨','Your first shovel','It\'s not crafted — it\'s FOUND. Something sparkles in the grass near your camp…','Go find it','miss',null);
+  TOOL_RECIPES.forEach(rc=>{
+    if(V3.toolTier>=rc.tier){ menuRow(wrap,'⛏️',rc.nm,TOOL_BLURB[rc.tier],V3.toolTier===rc.tier?'✔ Yours':'✔ Done','owned',null); return; }
+    if(rc.tier>V3.toolTier+1){ menuRow(wrap,'⛏️',rc.nm,'Locked — craft the '+TOOL_NAMES[rc.tier-1]+' first!','Locked','miss',null); return; }
+    const miss=missingFor(rc.cost);
+    menuRow(wrap,'⛏️',rc.nm,TOOL_BLURB[rc.tier]+'<br>'+costSmall(rc.cost,miss),miss.length?'Need more':'Craft',miss.length?'miss':'go',
+      ()=>{ payCost(rc.cost); V3.toolTier=rc.tier; saveGame(); toast('⛏️✨ You crafted the '+rc.nm+'! Digging just got better.'); renderCraftMenu(); });
+  });
+  /* gear & swords — the v2 recipes, same costs, same effects */
+  menuSection(wrap,'🛡️ Gear & swords');
+  if(S.gear.hasShield) menuRow(wrap,'🛡️','Bronze Shield','Equipped · '+S.gear.shieldCharges+' blocks left · repair: 1 🪨 stone + 1 🟠 bronze',
+    S.gear.shieldCharges>=3?'✔ Full':'Repair', S.gear.shieldCharges>=3?'owned':((S.inv.stone>=1&&S.inv.bronze>=1)?'go':'miss'),
+    ()=>{ payCost({stone:1,bronze:1}); S.gear.shieldCharges=3; if(window.__mmcGearPill) window.__mmcGearPill(); saveGame(); toast('🛡️ Shield repaired — 3 blocks ready!'); renderCraftMenu(); });
+  else { const miss=missingFor({stone:2,bronze:2});
+    menuRow(wrap,'🛡️','Bronze Shield','Blocks 3 duel hits, then breaks<br>'+costSmall({stone:2,bronze:2},miss),miss.length?'Need more':'Craft',miss.length?'miss':'go',
+      ()=>{ payCost({stone:2,bronze:2}); S.gear.hasShield=true; S.gear.shieldCharges=3; if(window.__mmcGearPill) window.__mmcGearPill(); saveGame(); toast('🛡️ Shield crafted and equipped! It blocks duel hits.'); renderCraftMenu(); }); }
+  if(S.gear.helmet) menuRow(wrap,'⛑️','Stone-Bronze Helmet','✔ Equipped · shrugs off about 1 in 3 hits','✔','owned',null);
+  else { const miss=missingFor({stone:2,bronze:1});
+    menuRow(wrap,'⛑️','Stone-Bronze Helmet','Shrugs off about 1 in 3 duel hits<br>'+costSmall({stone:2,bronze:1},miss),miss.length?'Need more':'Craft',miss.length?'miss':'go',
+      ()=>{ payCost({stone:2,bronze:1}); S.gear.helmet=true; if(window.__mmcGearPill) window.__mmcGearPill(); saveGame(); toast('⛑️ Helmet crafted and equipped!'); renderCraftMenu(); }); }
+  if(S.swordTier>=4) menuRow(wrap,'🗡️','Silver Sword','✔ Forged — the strongest blade in the city (5 damage)','✔','owned',null);
+  else { const miss=missingFor({silver:4});
+    menuRow(wrap,'🗡️','Forge Silver Sword','A moon-silver blade, stronger than gold (5 damage)<br>'+costSmall({silver:4},miss),miss.length?'Need more':'Forge',miss.length?'miss':'go',
+      ()=>{ payCost({silver:4}); S.swordTier=4; refreshPlayerAvatar(); updateHUD(); saveGame(); toast('🗡️✨ You forged the SILVER SWORD! 5 damage per swing!'); renderCraftMenu(); }); }
+  if(S.swordTier<3){ const miss=missingFor({gold:3});
+    menuRow(wrap,'🗡️','Forge Sword Upgrade (gold)','Now: '+SWORD_TIERS[S.swordTier].name+' sword · gold forging climbs one tier<br>'+costSmall({gold:3},miss),miss.length?'Need more':'Forge',miss.length?'miss':'go',
+      ()=>{ payCost({gold:3}); S.swordTier++; refreshPlayerAvatar(); updateHUD(); saveGame(); toast('🗡️ Forged a '+SWORD_TIERS[S.swordTier].name+' sword with gold!'); renderCraftMenu(); }); }
+  /* building pieces — the v1/v2 recipes, same costs, same effects */
+  menuSection(wrap,'🧩 Building pieces — crafted pieces are FREE to place');
+  RECIPES.forEach(rc=>{ const def=PIECE_BY_ID[rc.out]; if(!def) return; const miss=missingFor(rc.cost); const own=S.crafted[rc.out]||0;
+    menuRow(wrap,def.ic,def.nm+(own?' · 🎁×'+own:''),costSmall(rc.cost,miss),miss.length?'Need more':'Craft',miss.length?'miss':'go',
+      ()=>{ payCost(rc.cost); S.crafted[rc.out]=(S.crafted[rc.out]||0)+1; saveGame(); toast('🔨 Crafted a '+def.nm+'! Find it in your 🎒 Bag — free to place in Build Mode!'); renderCraftMenu(); }); });
+}
+/* the build palette learns to whisper each piece's craft cost */
+const _buildPalettePrevV3=buildPalette;
+buildPalette=function(){ _buildPalettePrevV3();
+  const chips=$('palette').children; const craftCost={}; RECIPES.forEach(r=>craftCost[r.out]=r.cost);
+  PIECES.forEach((p,i)=>{ const chip=chips[i]; if(!chip||!craftCost[p.id]||p.pack) return; const pr=chip.querySelector('.pr');
+    if(pr) pr.innerHTML+='<br><small>or ⚒️ '+costText(craftCost[p.id])+'</small>'; });
+};
+window.MMC.buildPalette=buildPalette;
+
+/* ---------------- digging: shovel gate, tool bonuses, the Welcome Chest ---------------- */
+const _digHerePrevV3=digHere;
+digHere=function(){
+  if(!visitMode&&V3.opening&&!V3.shovel){ toast('🖐️ You need a shovel first! Something sparkles ✨ in the grass near your camp…',2400); return; }
+  const p=digAtPlayer(); const dugBefore=S.stats?S.stats.dug:0; const invBefore={...S.inv};
+  _digHerePrevV3();
+  if(!S.stats||S.stats.dug<=dugBefore) return; /* nothing was actually dug (cooldown / no patch) */
+  if(V3.toolTier>0){ player.digCd=Math.min(player.digCd||0, TOOL_CD[V3.toolTier]);
+    const gained=Object.keys(S.inv).filter(k=>(S.inv[k]||0)>(invBefore[k]||0));
+    if(gained.length&&Math.random()<TOOL_BONUS[V3.toolTier]){ const m=gained[0]; S.inv[m]++; updateInv(); saveGame();
+      setTimeout(()=>toast('🔧 Your '+TOOL_NAMES[V3.toolTier]+' pried out a bonus '+MAT_ICON[m]+'!',1500),350); } }
+  if(p&&welcomePatch&&p===welcomePatch&&V3.opening&&!V3.chest){
+    V3.chest=true; if(sparkleSprite) sparkleSprite.visible=false;
+    addCoins(25); const msg=grantItem('outfit_hoodie','welcome'); saveGame();
+    setTimeout(()=>{ showBubble('🎁 Welcome Chest!','You dug up a buried Welcome Chest! +25 🪙 — and a Cozy Hoodie outfit, just for you. '+(msg||'')+'\nStyle it any time from the 🎨 shelf in the 🛍️ Shop or the 👤 button up top. Now — let\'s build something!'); },450);
+  }
+};
+window.MMC.digHere=digHere;
+
+/* ---------------- 3) contextual hint chips (once each, at the moment of need) ---------------- */
+const HINTS={
+  dog:{test:()=>!dog.found&&distP(dog.x,dog.z)<5.5, txt:'🐶 A puppy! That\'s Biscuit — let him reach you. He\'ll be your buddy and sniff out coins!'},
+  dig:{test:()=>digPatches.some(p=>p.regen<=0&&distP(p.x,p.z)<3.2), txt:'⛏️ A dig patch! Stand on it and tap DIG — you never know what\'s buried.'},
+  duel:{test:()=>npcs.some(n=>n.duelist&&n.state!=='ko'&&distP(n.x,n.z)<4.5), txt:'⚔️ A rival duelist! Get close and your button becomes DUEL. Win coins and climb the sword ladder!'},
+  plot:{test:()=>onPlot(), txt:'🔨 This is YOUR plot! Tap BUILD, pick a piece, then tap a square to place it. Your whole town starts here.'},
+  car:{test:()=>cars.some(c=>distP(c.x,c.z)<3.6), txt:'🚗 A city car! Tap RIDE to hop in — drive through the green gate to start the race.'},
+  shop:{test:()=>distP(STALL_POS.x,STALL_POS.z)<3.6, txt:'🛍️ The shop stall! Tap SHOP for treasures and style. Golden rule: everything there can be earned by playing too.'},
+  quest:{test:()=>{ if(giverIdx>=0){ const n=npcs[giverIdx]; if(n&&distP(n.x,n.z)<3.6) return true; } return dailyAvailable()&&distP(musePlaza.position.x,musePlaza.position.z)<3.6; }, txt:'💬 See the ❗? That neighbor has a quest for you — tap TALK! Quests pay coins and materials.'},
+  craft:{test:()=>(S.stats&&S.stats.dug>=1), txt:'⚒️ Got materials? Tap CRAFT to combine them into tools, gear and building pieces — or peek in your 🎒 Bag.'},
+};
+let hintTimer=null;
+function showHint(k){ if(V3.hints[k]) return; V3.hints[k]=true; saveGame();
+  $('hintTxt').textContent=HINTS[k].txt; $('hintChip').style.display='block';
+  clearTimeout(hintTimer); hintTimer=setTimeout(()=>{ $('hintChip').style.display='none'; },7000); }
+$('hintX').onclick=()=>{ $('hintChip').style.display='none'; };
+
+/* ---------------- 5) the meadow opening (new saves only) ---------------- */
+let welcomePatch=null, sparkleSprite=null, hiddenCity=[], stashedColliders=[], revealAnim=[];
+if(V3.camp&&!visitMode){
+  digPatch(-11,25); welcomePatch=digPatches[digPatches.length-1];
+  sparkleSprite=emojiSprite('✨',1.35); sparkleSprite.position.set(-11,1.9,25);
+  sparkleSprite.visible=!!(V3.opening&&!V3.chest); scene.add(sparkleSprite);
+}
+if(V3.opening){
+  /* the opening objective chain: Biscuit → shovel → first dig → first build → Muse/quest */
+  OBJECTIVES.length=0;
+  OBJECTIVES.push(
+    {txt:'Meet Biscuit 🐶 — he is running to find YOU!', prog:()=>[dog.found?1:0,1]},
+    {txt:'Find the shovel at the ✨ sparkle spot by your camp', prog:()=>[V3.shovel?1:0,1]},
+    {txt:'Dig at the sparkle spot — something is buried there! ⛏️', prog:()=>[V3.chest?1:0,1]},
+    {txt:'Place your first piece on your plot 🔨 (stand on the lot, tap BUILD)', prog:()=>[Math.min(S.plot.length,1),1]},
+    {txt:'Meet ✦ Little Muse & take a quest 🗺️', prog:()=>[(introFlags.plaza||S.quest||(S.questsDone||0)>0)?1:0,1]}
+  );
+  if(!V3.spawned){ V3.spawned=true;
+    player.x=-8; player.z=22; player.heading=-1.1; player.vel=0;
+    dog.x=4; dog.z=13; dog.heading=2.6; dog.mesh.position.set(dog.x,0,dog.z); dog.mesh.rotation.y=dog.heading;
+    /* one v1 duelist camps at (-12,24) — right on top of the welcome patch.
+       In the meadow opening he is moved to the far west edge: rivals belong
+       at the meadow's edges, not on a new player's first dig. */
+    const campDuelist=npcs.find(n=>n.duelist&&Math.abs(n.home.x+12)<0.1&&Math.abs(n.home.z-24)<0.1);
+    if(campDuelist){ campDuelist.home={x:-44,z:-30}; campDuelist.x=-44; campDuelist.z=-30; campDuelist.mesh.position.set(-44,0,-30); }
+    saveGame(); }
+  /* stage the city away: buildings + roads + gates wait offstage */
+  const rects=buildingSpots.filter(b=>b[2]>0);
+  if(V3.townStage<2){
+    scene.children.slice().forEach(m=>{
+      if(!m.isMesh) return;
+      if(m.geometry&&m.geometry.type==='PlaneGeometry'){ const col=(m.material&&m.material.color)?m.material.color.getHex():0;
+        if(V3.townStage<1&&(col===0x3c4152||col===0xffd94d)){ m.visible=false; hiddenCity.push({m:m,kind:'road'}); } return; }
+      if(m.geometry&&m.geometry.type==='BoxGeometry'&&m.position.y>0.4){
+        for(const b of rects){ if(Math.abs(m.position.x-b[0])<=(b[2]/2+0.6)&&Math.abs(m.position.z-b[1])<=(b[3]/2+0.6)){ m.visible=false; hiddenCity.push({m:m,kind:'bld'}); break; } } }
+    });
+    for(const b of rects){ const i=colliders.findIndex(c=>Math.abs(c.x0-(b[0]-b[2]/2))<0.01&&Math.abs(c.x1-(b[0]+b[2]/2))<0.01&&Math.abs(c.z0-(b[1]-b[3]/2))<0.01&&Math.abs(c.z1-(b[1]+b[3]/2))<0.01);
+      if(i>=0){ stashedColliders.push(colliders[i]); colliders.splice(i,1); } }
+  }
+  if(V3.townStage<1) gateMeshes.forEach(gm=>{ gm.visible=false; });
+}
+function revealTown(stage){
+  if(stage>=1&&V3.townStage<1){ gateMeshes.forEach(gm=>{ gm.visible=true; });
+    hiddenCity.filter(h=>h.kind==='road').forEach(h=>{ h.m.visible=true; });
+    V3.townStage=1; saveGame(); toast('🛤️ Paths appear across the meadow — your town is beginning!',3000); }
+  if(stage>=2&&V3.townStage<2){ hiddenCity.filter(h=>h.kind==='bld').forEach(h=>{ h.m.visible=true; h.m.scale.setScalar(0.01); revealAnim.push(h.m); });
+    stashedColliders.forEach(c=>colliders.push(c)); stashedColliders=[];
+    V3.townStage=2; saveGame(); toast('🏘️ Word travels fast — neighbors are moving in! The town grows around what YOU built!',3800); }
+}
+/* opening + hints watcher */
+setInterval(()=>{
+  if(visitMode) return;
+  if(V3.opening&&dog.found&&!V3.dogCoin){ V3.dogCoin=true; addPickup('coin',player.x+1.2,player.z+0.5); saveGame();
+    setTimeout(()=>toast('🐶 Biscuit dropped a shiny coin at your feet — he\'s YOUR dog now!',3200),700); }
+  if(V3.opening&&!V3.shovel&&welcomePatch&&Math.hypot(player.x-welcomePatch.x,player.z-welcomePatch.z)<2.1){
+    V3.shovel=true; saveGame(); toast('⛏️ You found a SHOVEL in the grass! Now stand on the sparkle patch and tap DIG!',3400); }
+  if(V3.opening){
+    if(V3.townStage<1&&(S.plot.length>=1||player.driving)) revealTown(1);
+    if(S.objIdx>=OBJECTIVES.length){ revealTown(2); V3.opening=false; saveGame();
+      showBubble('✦ Little Muse','Look at that — a real town is growing around your very first build! 🏘️ From here it\'s YOUR story: build it your way, one piece at a time.'); }
+  }
+  if($('hintChip').style.display!=='block'&&$('bubble').style.display!=='block'){
+    for(const k in HINTS){ if(!V3.hints[k]&&HINTS[k].test()){ showHint(k); break; } } }
+},400);
+
+/* ---------------- v3 per-frame loop: Biscuit's run, polite NPCs, reveals ---------------- */
+const v3clock=new THREE.Clock(); let v3t=0;
+function v3loop(){
+  requestAnimationFrame(v3loop);
+  const dt=Math.min(v3clock.getDelta(),0.05); v3t+=dt;
+  /* Biscuit finds YOU (opening only): he trots straight to the player;
+     v1's own found-trigger (dist < 2.3) does the adopting. */
+  if(V3.opening&&!dog.found&&!visitMode){
+    const dx=player.x-dog.x, dz=player.z-dog.z, d=Math.hypot(dx,dz);
+    if(d>2.35){ const sp=5.2; dog.heading=Math.atan2(dx,dz);
+      const res=collideMove(dog.x+Math.sin(dog.heading)*sp*dt, dog.z+Math.cos(dog.heading)*sp*dt, 0.35);
+      dog.x=res.x; dog.z=res.z; dog.hop+=dt*sp*2.2;
+      dog.mesh.position.set(dog.x,Math.abs(Math.sin(dog.hop))*0.12,dog.z); dog.mesh.rotation.y=dog.heading; }
+  }
+  /* Bug #4, second half: neighbors step aside. Only NPC positions are
+     adjusted — the player's speed is never touched — and bodies stop
+     interpenetrating, which was the visible "blink/flicker". */
+  if(!visitMode&&!player.driving){
+    for(const n of npcs){ if(n.state==='ko') continue;
+      const dx=n.x-player.x, dz=n.z-player.z, d=Math.hypot(dx,dz);
+      if(d<1.05&&d>0.001){ const push=(1.05-d)*Math.min(1,dt*10); n.x+=dx/d*push; n.z+=dz/d*push; }
+      else if(d<=0.001){ n.x+=dt*1.2; } }
+  }
+  for(let i=revealAnim.length-1;i>=0;i--){ const m=revealAnim[i]; const s=Math.min(1,m.scale.x+dt*1.8); m.scale.setScalar(s); if(s>=1) revealAnim.splice(i,1); }
+  if(sparkleSprite&&sparkleSprite.visible) sparkleSprite.position.y=1.9+Math.sin(v3t*3)*0.15;
+}
+v3loop();
+
+/* ---------------- How to Play: corrected controls up top (the rest stays as the buried reference) ---------------- */
+{ const d=document.createElement('div');
+  d.innerHTML='<h3>🆕 The simple controls</h3><p><b>Left thumb:</b> touch and drag anywhere on the left side of the screen to walk — your character follows your thumb. <b>Right thumb:</b> ONE big button that does the right thing for where you are — DIG at a mound, DUEL at a rival, BUILD on your plot, TALK to neighbors, RIDE at a car, PET Biscuit. The small blue button jumps. Menus: 🎒 <b>Bag</b> (what you carry), ⚒️ <b>Craft</b> (combine materials into tools, gear and pieces), 🔨 <b>Build</b> (place pieces on your plot). Little hints pop up in the world the first time you meet something new — no need to memorize this page!</p>';
+  const card=document.querySelector('#helpPanel .card'); const firstH3=card?card.querySelector('h3'):null;
+  if(card&&firstH3) card.insertBefore(d,firstH3); }
+if(creatorOpen) closeCreator(); /* belt & braces: the creator never walls a v3 start */
+
+window.MMC.v3={ V3, currentContext, openSheet, closeSheets, renderItems, renderCraftMenu, revealTown, showHint,
+  get welcomePatch(){ return welcomePatch; }, get hiddenCount(){ return hiddenCity.length; },
+  get townStage(){ return V3.townStage; }, TOOL_RECIPES, TOOL_NAMES };
 </script>
 
 </body>
