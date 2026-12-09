@@ -250,13 +250,18 @@ function faceTexture(face, skin){
     g.fillStyle='#16162e'; g.fillRect(18,48,92,20); g.fillStyle='#3d5a99'; g.fillRect(24,52,34,8); g.fillRect(70,52,34,8);
     g.strokeStyle='#222'; g.lineWidth=5; g.beginPath(); g.arc(64,92,16,0.15*Math.PI,0.85*Math.PI); g.stroke();
   } else {
-    if(face===4||face===5){ eye(40,58,6,3); } else eye(40,58,6,9);
-    eye(88,58,6,9);
+    if(face===8){ g.fillStyle='#e8a400'; g.font='900 36px serif'; g.textAlign='center'; g.fillText('★',40,70); g.fillText('★',88,70); }
+    else if(face===7){ eye(40,58,7,1.6); eye(88,58,7,1.6); }
+    else if(face===6){ eye(40,58,6,9); eye(88,58,6,9); }
+    else { if(face===4||face===5){ eye(40,58,6,3); } else eye(40,58,6,9); eye(88,58,6,9); }
     g.strokeStyle='#222'; g.lineWidth=5; g.lineCap='round';
     if(face===1){ g.fillStyle='#fff'; g.beginPath(); g.arc(64,88,17,0.05*Math.PI,0.95*Math.PI); g.lineTo(64,88); g.fill(); g.strokeStyle='#222'; g.stroke(); }
     else if(face===3){ g.fillStyle='#7a3421'; g.beginPath(); g.ellipse(64,96,10,12,0,0,7); g.fill(); }
     else if(face===5){ g.beginPath(); g.arc(74,86,13,0.05*Math.PI,0.75*Math.PI); g.stroke();
       g.fillStyle='#ffd94d'; g.beginPath(); g.ellipse(64,24,7,7,0,0,7); g.fill(); g.fillStyle='#d94f30'; g.beginPath(); g.ellipse(64,24,3,3,0,0,7); g.fill(); }
+    else if(face===6){ g.beginPath(); g.arc(64,86,15,0.15*Math.PI,0.85*Math.PI); g.stroke(); g.fillStyle='#ff7eb6'; g.beginPath(); g.ellipse(64,104,8,10,0,0,7); g.fill(); }
+    else if(face===7){ g.fillStyle='#7a3421'; g.beginPath(); g.ellipse(64,96,6,8,0,0,7); g.fill(); g.fillStyle='#38b6ff'; g.font='900 28px Trebuchet MS'; g.textAlign='center'; g.fillText('Z',104,34); }
+    else if(face===8){ g.fillStyle='#fff'; g.beginPath(); g.arc(64,88,19,0.05*Math.PI,0.95*Math.PI); g.lineTo(64,88); g.fill(); g.strokeStyle='#222'; g.stroke(); }
     else { g.beginPath(); g.arc(64,86,16,0.15*Math.PI,0.85*Math.PI); g.stroke(); }
   }
   g.fillStyle='rgba(255,110,140,.45)'; g.beginPath(); g.ellipse(24,84,9,6,0,0,7); g.ellipse(104,84,9,6,0,0,7); g.fill();
@@ -268,6 +273,9 @@ function shirtTexture(style,color){
   if(style===1){ g.fillStyle='rgba(255,255,255,.55)'; for(let y=14;y<128;y+=28) g.fillRect(0,y,128,11); }
   if(style===2){ g.fillStyle='rgba(0,0,0,.22)'; g.fillRect(0,0,26,128); g.fillRect(102,0,26,128);
     g.fillStyle='#ffd94d'; g.fillRect(60,10,8,108); g.fillStyle='#26306b'; for(let y=16;y<120;y+=22) g.fillRect(58,y,12,7); }
+  if(style===3){ g.fillStyle='rgba(0,0,0,.22)'; g.fillRect(0,0,128,26); g.fillRect(34,86,60,34); g.strokeStyle='rgba(255,255,255,.8)'; g.lineWidth=4; g.beginPath(); g.moveTo(52,24); g.lineTo(52,48); g.moveTo(76,24); g.lineTo(76,48); g.stroke(); }
+  if(style===4){ const cols=['#ffffff','#ffd94d','#ff7eb6']; for(let i=0;i<26;i++){ g.fillStyle=cols[i%3]; const fx=(i*47)%118+5, fy=(i*31)%108+7; for(let p=0;p<5;p++){ const a=p/5*Math.PI*2; g.beginPath(); g.ellipse(fx+Math.cos(a)*6,fy+Math.sin(a)*6,4.5,4.5,0,0,7); g.fill(); } g.fillStyle='#e86a92'; g.beginPath(); g.arc(fx,fy,3.4,0,7); g.fill(); } }
+  if(style===5){ g.fillStyle='#1d1d26'; g.fillRect(0,0,128,128); g.fillStyle='#ffffff'; g.beginPath(); g.moveTo(40,0); g.lineTo(88,0); g.lineTo(64,86); g.closePath(); g.fill(); g.fillStyle='#c62f3b'; g.fillRect(52,10,24,10); g.fillStyle='#1d1d26'; [34,56,78].forEach(yy=>{ g.beginPath(); g.arc(64,yy,3.4,0,7); g.fill(); }); }
   const t=new THREE.CanvasTexture(c); return t;
 }
 function makeSword(tier, style){
@@ -328,6 +336,13 @@ function makeAvatar(cfg, swordTier){
   if(cfg.hat===6){ const cr=new THREE.Group(); const band=new THREE.Mesh(new THREE.CylinderGeometry(0.37,0.38,0.26,8),new THREE.MeshLambertMaterial({color:0xffd94d})); band.position.y=2.14; cr.add(band);
     for(let i=0;i<5;i++){ const p=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.3,4),new THREE.MeshLambertMaterial({color:0xffd94d})); const a=i/5*Math.PI*2; p.position.set(Math.cos(a)*0.29,2.4,Math.sin(a)*0.29); cr.add(p);}
     const gems=[0xd94f30,0x38b6ff,0x43d17c,0xff7eb6]; for(let i=0;i<4;i++){ const a=(i+0.5)/4*Math.PI*2; const gm=new THREE.Mesh(new THREE.SphereGeometry(0.055,6,6),new THREE.MeshLambertMaterial({color:gems[i],emissive:0x333333})); gm.position.set(Math.cos(a)*0.37,2.14,Math.sin(a)*0.37); cr.add(gm);} g.add(cr); }
+  if(cfg.hat===7){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,0.05,14),new THREE.MeshLambertMaterial({color:0xc9a06a})); brim.position.y=2.02; g.add(brim);
+    const top=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.34,0.32,10),new THREE.MeshLambertMaterial({color:0x8a5a2b})); top.position.y=2.2; g.add(top);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.345,0.345,0.07,10),new THREE.MeshLambertMaterial({color:0x5b3a17})); band.position.y=2.07; g.add(band); }
+  if(cfg.hat===8){ const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.46,0.05,14),new THREE.MeshLambertMaterial({color:0x23232e})); brim.position.y=2.02; g.add(brim);
+    const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.29,0.29,0.55,12),new THREE.MeshLambertMaterial({color:0x23232e})); tube.position.y=2.32; g.add(tube);
+    const band=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.09,12),new THREE.MeshLambertMaterial({color:0xe8a400})); band.position.y=2.1; g.add(band); }
+  if(cfg.hat===9){ const cols=[0xff7eb6,0xffd94d,0xffffff,0xb78bff,0xff9d5c]; for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; const f=new THREE.Mesh(new THREE.SphereGeometry(0.075,8,8),new THREE.MeshLambertMaterial({color:cols[i%5]})); f.position.set(Math.cos(a)*0.3,2.06,Math.sin(a)*0.3); g.add(f); } }
   // accessories
   if(cfg.acc===1||cfg.acc===2){ const gm=new THREE.MeshLambertMaterial({color:cfg.acc===2?0x16162e:0x333333});
     const l=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.04),gm); l.position.set(-0.16,1.74,0.3); const r=l.clone(); r.position.x=0.16; g.add(l,r); }
@@ -335,6 +350,10 @@ function makeAvatar(cfg, swordTier){
   if(cfg.acc===4){ const sc=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.16,0.5),new THREE.MeshLambertMaterial({color:0xffd94d})); sc.position.y=1.44; g.add(sc); }
   if(cfg.acc===5){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0xc2233f})); cape.position.set(0,0.95,-0.28); cape.rotation.x=0.1; g.add(cape);
     const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
+  if(cfg.acc===6){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.15,0.07),new THREE.MeshLambertMaterial({color:0x2b6fd9})); cape.position.set(0,0.95,-0.28); cape.rotation.x=0.1; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0xffd94d})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
+  if(cfg.acc===7){ const cape=new THREE.Mesh(new THREE.BoxGeometry(0.76,1.35,0.07),new THREE.MeshLambertMaterial({color:0x2a2140})); cape.position.set(0,0.85,-0.28); cape.rotation.x=0.08; g.add(cape);
+    const clasp=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,6),new THREE.MeshLambertMaterial({color:0x7a4fd0})); clasp.position.set(0,1.42,-0.26); g.add(clasp); }
   // sword in right hand
   const sword=makeSword(swordTier||0, cfg.swordStyle); sword.position.set(0,-0.72,0.06); sword.rotation.x=0.35; armR.add(sword);
   g.userData={armL,armR,legL,legR,head,sword};
@@ -1710,6 +1729,7 @@ function grantItem(id,src){
   let bought=null;
   try{ const u=new URL(location.href); bought=u.searchParams.get('bought');
     if(bought){ u.searchParams.delete('bought'); history.replaceState(null,'',u.toString()); } }catch(e){}
+  window.__mmcBoughtRaw=bought; /* v2.2 personalization items register later; it re-checks this raw value */
   if(bought&&SHOP_BY_ID[bought]){ const it=SHOP_BY_ID[bought]; const msg=grantItem(bought,'stripe');
     setTimeout(()=>{ showBubble('🛍️ Shop delivery!','Thank you! Your '+it.nm+' is ready: '+msg); toast('🛍️ '+it.nm+' delivered!',3200); },700); }
 })();
@@ -1806,6 +1826,141 @@ appendJourneyV2=function(){ _appendJourneyV21();
 
 checkEarn();
 window.MMC.shop={items:SHOP_ITEMS, links:SHOP_LINKS, grant:grantItem, own:shopOwn, stall:STALL_POS, royalIdx:{hat:ROYAL_HAT, face:ROYAL_FACE, acc:ROYAL_ACC}, checkEarn};
+</script>
+<script>
+/* =====================================================================
+   MINI MUSE CITY v2.2 — MMC_V22
+   PERSONALIZATION (Christopher, 2026-12-08: "personalization is the
+   money shelf"). Twelve small style items, $0.99–$1.99 each, every one
+   ALSO earnable by playing — the golden rule applies to the whole
+   shelf. Stripe note: links for these are created in the Stripe
+   Dashboard on the LIVE FL Bean account (acct_1OTvZBQ9Ru2IMn5T) and
+   pasted into SHOP_LINKS in a follow-up pass — until then the buttons
+   show SOON, exactly like the v2.1 treasures did at launch.
+   ===================================================================== */
+window.MMC.version='MMC_V22';
+
+/* ---------------- the personalization catalog ---------------- */
+const STYLE_ITEMS=[
+ {id:'outfit_hoodie', nm:'Cozy Hoodie Outfit', ic:'🧥', price:1.49, kind:'own', desc:'A snug hoodie look in the 👤 creator — works with every shirt color!', earn:'complete 10 quests'},
+ {id:'outfit_hawaii', nm:'Hawaiian Shirt Outfit', ic:'🌺', price:1.49, kind:'own', desc:'Flower-power shirt in the 👤 creator. Instant vacation!', earn:'earn 500 lifetime coins'},
+ {id:'outfit_tux', nm:'Tuxedo Outfit', ic:'🤵', price:1.49, kind:'own', desc:'Fancy! A tuxedo in the 👤 creator, for special occasions.', earn:'win 12 duels'},
+ {id:'hat_cowboy', nm:'Cowboy Hat', ic:'🤠', price:0.99, kind:'own', desc:'A yee-haw cowboy hat in the 👤 creator.', earn:'finish the race in 95 seconds or less'},
+ {id:'hat_tophat', nm:'Top Hat', ic:'🎩', price:0.99, kind:'own', desc:'Very distinguished! A top hat in the 👤 creator.', earn:'meet all 3 helpers (Pia, Marco & Stella)'},
+ {id:'hat_flower', nm:'Flower Crown', ic:'🌸', price:0.99, kind:'own', desc:'A ring of flowers for your hair, in the 👤 creator.', earn:'dig up 15 materials'},
+ {id:'cape_hero', nm:'Hero Cape', ic:'🦸', price:1.49, kind:'own', desc:'A bold blue cape with a gold clasp, in the 👤 creator.', earn:'complete 15 quests'},
+ {id:'cape_shadow', nm:'Shadow Cape', ic:'🌑', price:1.49, kind:'own', desc:'A mysterious long dark cape, in the 👤 creator.', earn:'win 15 duels'},
+ {id:'carpaint', nm:'Rainbow Garage Paint', ic:'🌈', price:1.99, kind:'own', desc:'EVERY city car gets candy paint + golden wheels — in the city, right away!', earn:'finish the race in 90 seconds or less'},
+ {id:'plottrim', nm:'Rainbow Plot Trim', ic:'🏡', price:0.99, kind:'own', desc:'Rainbow corner posts + a gold star for your plot — everyone will know it is yours!', earn:'place 5 building pieces'},
+ {id:'petacc', nm:"Biscuit's Bandana Set", ic:'🐶', price:0.99, kind:'own', desc:'A red bandana + gold collar for Biscuit. So handsome!', earn:'find Biscuit hiding in the park'},
+ {id:'facepack', nm:'Fun Face Pack', ic:'😜', price:0.99, kind:'own', desc:'THREE new faces in the 👤 creator: Silly, Sleepy & Star-Eyes!', earn:'keep a 3-day Daily Quest streak'},
+];
+const STYLE_IDS={}; STYLE_ITEMS.forEach(it=>{ STYLE_IDS[it.id]=true; SHOP_ITEMS.push(it); SHOP_BY_ID[it.id]=it; SHOP_LINKS[it.id]=''; });
+
+/* ---------------- creator shelves (indices line up with the v1/v2.1 arrays) ---------------- */
+const SHIRT_HOODIE=SHIRTS.push('Hoodie')-1, SHIRT_HAWAII=SHIRTS.push('Hawaiian')-1, SHIRT_TUX=SHIRTS.push('Tuxedo')-1;
+const HAT_COWBOY=HATS.push('Cowboy Hat')-1, HAT_TOPHAT=HATS.push('Top Hat')-1, HAT_FLOWER=HATS.push('Flower Crown')-1;
+const FACE_SILLY=FACES.push('Silly')-1, FACE_SLEEPY=FACES.push('Sleepy')-1, FACE_STAR=FACES.push('Star-Eyes')-1;
+const ACC_HERO=ACCS.push('Hero Cape')-1, ACC_SHADOW=ACCS.push('Shadow Cape')-1;
+
+/* locked style picks bounce back in the creator until owned/earned (same pattern as the Royal set) */
+const STYLE_LOCKS=[
+ {f:'shirt',i:SHIRT_HOODIE,it:'outfit_hoodie'},{f:'shirt',i:SHIRT_HAWAII,it:'outfit_hawaii'},{f:'shirt',i:SHIRT_TUX,it:'outfit_tux'},
+ {f:'hat',i:HAT_COWBOY,it:'hat_cowboy'},{f:'hat',i:HAT_TOPHAT,it:'hat_tophat'},{f:'hat',i:HAT_FLOWER,it:'hat_flower'},
+ {f:'acc',i:ACC_HERO,it:'cape_hero'},{f:'acc',i:ACC_SHADOW,it:'cape_shadow'},
+ {f:'face',i:FACE_SILLY,it:'facepack'},{f:'face',i:FACE_SLEEPY,it:'facepack'},{f:'face',i:FACE_STAR,it:'facepack'},
+];
+let styleLockMsgAt=0;
+$('creatorPanel').addEventListener('click',()=>{ setTimeout(()=>{ if(visitMode) return;
+  let hit=null;
+  for(const L of STYLE_LOCKS){ if(AV[L.f]===L.i&&!shopOwn(L.it)){ AV[L.f]=0; hit=L; } }
+  if(hit){ refreshCreator(); const it=SHOP_BY_ID[hit.it];
+    if(Date.now()-styleLockMsgAt>600){ styleLockMsgAt=Date.now();
+      toast('🔒 The '+it.nm+' is a 🛍️ Shop style ($'+it.price.toFixed(2)+') — or earn it: '+it.earn+'!'); } }
+},0); }, true);
+
+/* ---------------- in-world style: car paint, plot trim, Biscuit's bandana ---------------- */
+const CANDY_PAINT=[0xff7eb6,0x3fd9c0,0xb78bff];
+function applyCarPaint(){ if(!shopOwn('carpaint')) return 0; let n=0;
+  cars.forEach((c,i)=>{ c.mesh.traverse(o=>{ if(o.isMesh&&o.material&&o.material.color){ const col=o.material.color.getHex();
+    if(col===CAR_COLORS[i]){ o.material=new THREE.MeshLambertMaterial({color:CANDY_PAINT[i]}); n++; }
+    else if(col===0x1c1c26){ o.material=new THREE.MeshLambertMaterial({color:0xffd94d}); n++; } } }); });
+  window.__carPaintApplied=n; return n; }
+let trimGroup=null;
+function applyPlotTrim(){ if(!shopOwn('plottrim')||trimGroup) return !!trimGroup; trimGroup=new THREE.Group();
+  const cols=[0xff7eb6,0xffd94d,0x3fd9c0,0xb78bff];
+  [[PLOT.x0,PLOT.z0],[PLOT.x0,PLOT.z1],[PLOT.x1,PLOT.z0],[PLOT.x1,PLOT.z1]].forEach((p,i)=>{
+    box(0.34,1.25,0.34,0xffffff,p[0],0.62,p[1],trimGroup);
+    const gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.24),M(cols[i])); gem.position.set(p[0],1.52,p[1]); trimGroup.add(gem); });
+  const star=new THREE.Mesh(new THREE.OctahedronGeometry(0.3),M(0xffd94d)); star.position.set(PLOT.x1+1.2,2.62,PLOT.cz); trimGroup.add(star);
+  scene.add(trimGroup); window.__plotTrimApplied=true; return true; }
+let petAccAdded=false;
+function applyPetAcc(){ if(!shopOwn('petacc')||petAccAdded) return petAccAdded; const grp=new THREE.Group();
+  box(0.22,0.1,0.4,0xffd94d,0.3,0.56,0,grp);
+  box(0.1,0.24,0.34,0xe23b3b,0.27,0.42,0,grp);
+  const tail=box(0.05,0.3,0.28,0xe23b3b,0.13,0.42,0,grp); tail.rotation.z=0.5;
+  grp.name='petacc'; dog.mesh.add(grp); petAccAdded=true; window.__petAccApplied=true; return true; }
+function applyStyle(id){ if(id==='carpaint') applyCarPaint(); else if(id==='plottrim') applyPlotTrim(); else if(id==='petacc') applyPetAcc(); }
+
+/* granting wrapper: style items apply their in-world look the moment they land */
+const _grantItemV22=grantItem;
+grantItem=function(id,src){ const was=shopOwn(id); const msg=_grantItemV22(id,src);
+  if(!was&&shopOwn(id)) applyStyle(id); return msg; };
+/* Stripe return for style items: v2.1's handler ran before these ids existed,
+   so v2.2 re-checks the raw value it stashed (the URL is already cleaned). */
+(function(){ if(visitMode) return; const b=window.__mmcBoughtRaw;
+  if(b&&STYLE_IDS[b]){ const it=SHOP_BY_ID[b]; const msg=grantItem(b,'stripe');
+    setTimeout(()=>{ showBubble('🛍️ Shop delivery!','Thank you! Your '+it.nm+' is ready: '+msg); toast('🛍️ '+it.nm+' delivered!',3200); },800); }
+})();
+
+/* ---------------- earn-by-playing for the style shelf ---------------- */
+function checkEarnStyle(){
+  if(visitMode) return;
+  const st=S.stats||{};
+  const checks=[
+    ['outfit_hoodie', (S.questsDone||0)>=10, '🧥 You EARNED the Cozy Hoodie Outfit — 10 quests complete! Find it in the 👤 creator!'],
+    ['outfit_hawaii', (st.coinsEarned||0)>=500, '🌺 You EARNED the Hawaiian Shirt Outfit — 500 lifetime coins! Find it in the 👤 creator!'],
+    ['outfit_tux', S.wins>=12, '🤵 You EARNED the Tuxedo Outfit — 12 duel wins! Find it in the 👤 creator!'],
+    ['hat_cowboy', !!(S.bestRace&&S.bestRace<=95), '🤠 You EARNED the Cowboy Hat — a race finish in 95 seconds or less!'],
+    ['hat_tophat', Object.keys(S.helpers||{}).length>=3, '🎩 You EARNED the Top Hat — you met all 3 helpers!'],
+    ['hat_flower', (st.dug||0)>=15, '🌸 You EARNED the Flower Crown — 15 materials dug up!'],
+    ['cape_hero', (S.questsDone||0)>=15, '🦸 You EARNED the Hero Cape — 15 quests complete!'],
+    ['cape_shadow', S.wins>=15, '🌑 You EARNED the Shadow Cape — 15 duel wins!'],
+    ['carpaint', !!(S.bestRace&&S.bestRace<=90), '🌈 You EARNED the Rainbow Garage Paint — a race finish in 90 seconds or less! Look at those cars!'],
+    ['plottrim', (st.placed||0)>=5, '🏡 You EARNED the Rainbow Plot Trim — 5 pieces placed! Your plot sparkles now!'],
+    ['petacc', !!S.dog, "🐶 You EARNED Biscuit's Bandana Set — you found Biscuit! He looks so handsome!"],
+    ['facepack', !!((S.daily||{}).streak>=3), '😜 You EARNED the Fun Face Pack — a 3-day streak! Silly, Sleepy & Star-Eyes are in the 👤 creator!'],
+  ];
+  for(const c of checks){ if(c[1]&&!shopOwn(c[0])){ grantItem(c[0],'earned'); toast('🏆 '+c[2],4600); } }
+}
+setInterval(checkEarnStyle,1400);
+
+/* ---------------- shop panel: a PERSONALIZATION section header ---------------- */
+const _renderShopV22=renderShop;
+renderShop=function(){ _renderShopV22(); const wrap=$('shopRows'); if(!wrap) return;
+  const idx=SHOP_ITEMS.findIndex(x=>STYLE_IDS[x.id]); if(idx<0||!wrap.children[idx]) return;
+  const h=document.createElement('div');
+  h.setAttribute('style','grid-column:1/-1;background:#26306b;color:#fff;border-radius:14px;padding:12px 14px;font-size:19px;font-weight:900;line-height:1.35;margin-top:6px');
+  h.innerHTML='🎨 PERSONALIZATION — make it YOURS!<br><span style="font-size:14px;font-weight:700">Outfits, hats, capes, car paint, plot trim &amp; a bandana for Biscuit — every piece can be bought OR earned, just like the treasures above. Style is never locked behind money!</span>';
+  wrap.insertBefore(h,wrap.children[idx]); };
+
+/* ---------------- Journey + How to Play additions ---------------- */
+const _appendJourneyV22=appendJourneyV2;
+appendJourneyV2=function(){ _appendJourneyV22();
+  const b=$('journeyBody'); if(!b) return;
+  const owned=STYLE_ITEMS.filter(it=>shopOwn(it.id));
+  b.innerHTML+='<h3>🎨 Your style shelf</h3><p>'+(owned.length? owned.map(it=>it.ic+' '+it.nm).join(' · ') : 'No personalization pieces yet — peek at the 🎨 shelf in the 🛍️ Shop; every piece can be earned by playing!')+'</p>';
+};
+{ const persHelp=document.createElement('div');
+  persHelp.innerHTML='<h3>🎨 Personalization</h3><p>The shop\'s 🎨 shelf holds outfits, hats, capes, a fun face pack, candy car paint, rainbow plot trim and a bandana set for Biscuit — each $0.99–$1.99, and <b>every piece can also be earned by playing</b>. Buying is only ever a shortcut!</p>';
+  document.querySelector('#helpPanel .card').insertBefore(persHelp, $('btnCloseHelp')); }
+
+/* boot: apply any owned in-world style right away */
+applyCarPaint(); applyPlotTrim(); applyPetAcc();
+checkEarnStyle();
+window.MMC.style={items:STYLE_ITEMS, grant:grantItem, applyCarPaint, applyPlotTrim, applyPetAcc,
+  idx:{hoodie:SHIRT_HOODIE, hawaii:SHIRT_HAWAII, tux:SHIRT_TUX, cowboy:HAT_COWBOY, tophat:HAT_TOPHAT, flower:HAT_FLOWER,
+       silly:FACE_SILLY, sleepy:FACE_SLEEPY, star:FACE_STAR, hero:ACC_HERO, shadow:ACC_SHADOW}};
 </script>
 
 </body>
