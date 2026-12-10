@@ -818,9 +818,9 @@ function doAttack(){
 }
 function hitDuelist(n){
   const dmg=SWORD_TIERS[S.swordTier].dmg; n.hp-=dmg; drawHp(n.bar,n.hp,n.maxHp);
-  n.x+=Math.sin(player.heading)*0.7; n.z+=Math.cos(player.heading)*0.7; n.state='fight';
+  n.x+=Math.sin(player.heading)*0.7; n.z+=Math.cos(player.heading)*0.7; n.state='fight'; n.engaged=true; /* v3.2 */
   toast('⚔️ Hit! Rival HP '+Math.max(0,n.hp)+'/'+n.maxHp,900);
-  if(n.hp<=0){ n.state='ko'; n.respawn=12; n.mesh.rotation.x=-Math.PI/2; n.mesh.position.y=0.2;
+  if(n.hp<=0){ n.state='ko'; n.engaged=false; n.respawn=12; n.mesh.rotation.x=-Math.PI/2; n.mesh.position.y=0.2;
     if(n.mark) n.mark.visible=false; if(n.bar) n.bar.visible=false;
     S.wins++; addCoins(15); toast('🏆 KO! You win the duel! +15 🪙 (Wins: '+S.wins+')',3000);
     const thresholds=[2,5,9];
@@ -833,7 +833,7 @@ function doAct(){
   if(creatorOpen) return;
   if(player.driving){ // exit car
     const car=player.driving; car.driver=false;
-    player.x=car.x+Math.cos(car.heading)*1.8; player.z=car.z-Math.sin(car.heading)*1.8;
+    player.x=car.x+Math.cos(car.heading)*(window.__mmcExit33||1.8); player.z=car.z-Math.sin(car.heading)*(window.__mmcExit33||1.8); /* v3.3: step out clear of the bigger car */
     player.y=groundHeight(player.x,player.z); playerMesh.visible=true; player.driving=null;
     toast('🚶 You hop out.'); return;
   }
@@ -848,7 +848,7 @@ function doAct(){
   for(const car of cars){ if(Math.hypot(player.x-car.x,player.z-car.z)<3.0){ player.driving=car; car.driver=true; playerMesh.visible=false;
     toast('🚗 You\'re driving! Stick to steer. Green gate = race start!'); return; } }
   // near wanderer -> wave back
-  for(const n of npcs){ if(!n.duelist && Math.hypot(player.x-n.x,player.z-n.z)<2.6){ n.wave=1.2; toast('👋 Hello, neighbor!',1200); return; } }
+  for(const n of npcs){ if(!n.duelist && !n.away && Math.hypot(player.x-n.x,player.z-n.z)<2.6){ n.wave=1.2; toast('👋 Hello, neighbor!',1200); return; } }
 }
 window.MMC={player,S,npcs,cars,pickups,PIECES,PLOT,cellAt,placeAt,toggleBuild,doAttack,doAct,doJump,shareURL,
   get buildMode(){return buildMode;}, get visitMode(){return visitMode;}, plotMeshes};
@@ -1003,17 +1003,17 @@ function animate(){
   if(player.driving){
     const car=player.driving;
     const throttle=-iv.y, steer=iv.x;
-    const target=throttle>0.1?16.5*Math.min(1,throttle):(throttle<-0.1?-6.5*Math.min(1,-throttle):0);
+    const target=throttle>0.1?(window.__mmcTop33?window.__mmcTop33(car):16.5)*Math.min(1,throttle):(throttle<-0.1?-6.5*Math.min(1,-throttle):0); /* v3.3: roads are faster */
     car.speed=lerp(car.speed,target,dt*(Math.abs(target)>Math.abs(car.speed)?1.1:2.2));
-    if(Math.abs(car.speed)>0.4) car.heading+=steer*dt*1.5*(car.speed>=0?1:-1)*Math.min(1,Math.abs(car.speed)/7);
+    if(Math.abs(car.speed)>0.4) car.heading+=steer*dt*(window.__mmcSteer33?window.__mmcSteer33(car):1.5)*(car.speed>=0?1:-1)*Math.min(1,Math.abs(car.speed)/7); /* v3.3: tight at low speed, better on roads */
     const nx=car.x+Math.sin(car.heading)*car.speed*dt, nz=car.z+Math.cos(car.heading)*car.speed*dt;
-    const res=collideMove(nx,nz,1.5);
+    const res=collideMove(nx,nz,window.__mmcCarR33||1.5); /* v3.3: footprint follows the bigger cars */
     const stepLen=Math.hypot(nx-car.x,nz-car.z), corrLen=Math.hypot(res.x-nx,res.z-nz);
     if(corrLen>0.01){ const k=stepLen>0.001?Math.min(1,corrLen/stepLen):1; car.speed*=(1-0.75*k); } // head-on stops hard; a scrape only scrubs a little speed, so cars slide along walls
     car.x=res.x; car.z=res.z;
     car.mesh.position.set(car.x,0,car.z); car.mesh.rotation.y=car.heading;
     player.x=car.x; player.z=car.z; player.heading=car.heading; player.y=0;
-    raceCheck(car);
+    if(!window.__mmcGatesOff32) raceCheck(car); /* v3.2: a from-nothing town has no gates until they're set up */
     if(race.active) $('raceTime').textContent=fmtTime(performance.now()-race.t0), $('raceInfo').textContent='Gate '+race.next+'/8 · Best '+(S.bestRace?fmtTime(S.bestRace):'—');
   } else {
     /* --- walking --- */
@@ -1062,9 +1062,10 @@ function animate(){
     if(n.state==='ko'){ n.respawn-=dt; if(n.respawn<=0){ n.state='wander'; n.hp=n.maxHp; n.x=n.home.x; n.z=n.home.z;
       n.mesh.rotation.x=0; if(n.mark) n.mark.visible=true; if(n.bar){ n.bar.visible=true; drawHp(n.bar,n.hp,n.maxHp); } }
       continue; }
+    if(n.away){ continue; } /* v3.2: a resident who hasn't arrived yet isn't in the world at all */
     const dp=Math.hypot(player.x-n.x,player.z-n.z);
     let mvx=0,mvz=0,sp=0;
-    if(n.duelist && dp<10 && !player.driving && !buildMode){ n.state='fight'; }
+    if(n.duelist && n.engaged && dp<10 && !player.driving && !buildMode){ n.state='fight'; } /* v3.2: walking close — or straight through — never starts a duel; only the DUEL action does */
     if(n.state==='fight'){
       if(dp>1.9){ mvx=(player.x-n.x)/dp; mvz=(player.z-n.z)/dp; sp=3.3; }
       else { n.atkCd-=dt; if(n.atkCd<=0){ n.atkCd=1.15;
@@ -1073,11 +1074,11 @@ function animate(){
           toast('🛡️ Your crafted shield blocks the hit! ('+S.gear.shieldCharges+' block'+(S.gear.shieldCharges===1?'':'s')+' left)',1100);
           if(S.gear.shieldCharges<=0){ S.gear.hasShield=false; toast('💔 Your shield broke! Craft a new one at the ⛏️ Craft Bench.',2800); } saveGame(); }
         else if(player.invuln<=0 && S.gear && S.gear.helmet && Math.random()<0.35){ toast('⛑️ Your helmet shrugs off the hit!',900); }
-        else if(player.invuln<=0){ player.hp--; player.invuln=0.9; updateHUD();
+        else if(player.invuln<=0){ player.hp-=(window.__mmcDmg33?window.__mmcDmg33():1); player.invuln=1.3; updateHUD(); /* v3.3: half-heart hits + a longer breather between them */
           toast('💥 Ouch! A rival hit you! ('+player.hp+' hearts left)',1300);
           if(player.hp<=0){ player.hp=player.maxHp; player.x=6; player.z=12; player.heading=2.6; updateHUD();
             toast('⭐ Knocked out! Little Muse patches you up at the plaza.',3000); } } } }
-      if(dp>13) n.state='wander';
+      if(dp>13){ n.state='wander'; n.engaged=false; } /* v3.2 */
     } else {
       n.wt-=dt;
       if(n.wt<=0){ n.wt=3+Math.random()*4; n.tx=n.home.x+(Math.random()-0.5)*22; n.tz=n.home.z+(Math.random()-0.5)*22; }
@@ -1106,7 +1107,7 @@ function animate(){
     if(p.type==='coin'){ p.mesh.rotation.z+=dt*2.6;
       if(dog.found && Math.hypot(dog.x-p.x,dog.z-p.z)<7){ const s=1.25+Math.sin(t*10)*0.22; p.mesh.scale.setScalar(s); }
       else p.mesh.scale.setScalar(1); }
-    const ref=player.driving||player, rr=player.driving?1.7:1.25;
+    const ref=player.driving||player, rr=player.driving?(window.__mmcCarPickup33||1.7):1.25; /* v3.3: pickup reach matches the bigger car */
     if(Math.hypot(ref.x-p.x,ref.z-p.z)<rr && Math.abs(player.y-(p.baseY-1))<2.3){
       p.active=false; p.mesh.visible=false; p.timer=22;
       if(p.type==='coin'){ S.coins++; updateHUD(); saveGame(); }
@@ -1124,7 +1125,8 @@ function animate(){
         toast('🐶 You found BISCUIT! He\'ll follow you — and he sniffs out nearby coins (watch them sparkle)!',4200); }
     } else {
       const anchor=player.driving||player;
-      const bx=anchor.x-Math.sin(player.heading)*1.4, bz=anchor.z-Math.cos(player.heading)*1.4;
+      const bx=anchor.x-Math.sin(player.heading)*(window.__mmcDogBack33||1.4)+(window.__mmcDogSide33?Math.cos(player.heading)*window.__mmcDogSide33:0),
+            bz=anchor.z-Math.cos(player.heading)*(window.__mmcDogBack33||1.4)-(window.__mmcDogSide33?Math.sin(player.heading)*window.__mmcDogSide33:0); /* v3.3: Biscuit trails behind-and-beside, never in the walking line */
       const dd=Math.hypot(bx-dog.x,bz-dog.z);
       if(dd>26){ dog.x=bx; dog.z=bz; }
       else if(dd>0.7){ const sp2=Math.min(9.5,2+dd*1.7); dog.heading=Math.atan2((bx-dog.x)/dd,(bz-dog.z)/dd);
@@ -1457,9 +1459,11 @@ function genQuest(giver,isDaily,rng){
   const esc=Math.min(15,S.questsDone);
   const q={type, daily:!!isDaily, giverKind:giver.kind, giverIdx:(giver.idx===undefined?-1:giver.idx), giverName:giver.name,
     stage:'do', prog:0, goal:1, rewardCoins:10+esc, rewardMat:null, rewardMatN:0, text:''};
-  if(type==='deliver'){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist && i!==q.giverIdx) cands.push(i); });
-    q.npcIdx=pick(cands); q.npcName=npcs[q.npcIdx].name||'a neighbor'; q.item=pick(QUEST_ITEMS); q.rewardCoins+=8;
-    q.text='Take '+q.item+' to '+q.npcName+' — find them in the city and tap USE!'; }
+  if(type==='deliver'){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist && !n.away && i!==q.giverIdx) cands.push(i); });
+    if(!cands.length){ const f=pick(FETCH_SET); q.type='fetch'; q.mat=f.mat; q.goal=f.n; q.rewardCoins+=6+f.n*2; /* v3.2: nobody to deliver to yet in a brand-new town */
+      q.text='Dig up '+f.n+' '+MAT_ICON[f.mat]+' for '+q.giverName+', then bring them back!'; }
+    else { q.npcIdx=pick(cands); q.npcName=npcs[q.npcIdx].name||'a neighbor'; q.item=pick(QUEST_ITEMS); q.rewardCoins+=8;
+      q.text='Take '+q.item+' to '+q.npcName+' — find them in the city and tap USE!'; } }
   else if(type==='fetch'){ const f=pick(FETCH_SET); q.mat=f.mat; q.goal=f.n; q.rewardCoins+=6+f.n*2;
     q.text='Dig up '+f.n+' '+MAT_ICON[f.mat]+' for '+q.giverName+', then bring them back!'; }
   else if(type==='build'){ const def=pick(PIECES.filter(p=>p.price<=40)); q.pieceId=def.id; q.basePlotCount=countPieces(def.id); q.rewardCoins+=10;
@@ -1481,7 +1485,7 @@ const giverMark=emojiSprite('❗',1.05); giverMark.visible=false; scene.add(give
 const dailyMark=emojiSprite('📅',1.05); dailyMark.visible=false; scene.add(dailyMark);
 const parcelMark=emojiSprite('📦',0.95); parcelMark.visible=false; scene.add(parcelMark);
 let giverIdx=-1;
-function assignNewGiver(){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist) cands.push(i); });
+function assignNewGiver(){ const cands=[]; npcs.forEach((n,i)=>{ if(!n.duelist && !n.away) cands.push(i); });
   giverIdx=cands.length? cands[Math.floor(Math.random()*cands.length)] : -1; }
 function clearQuestEntities(){
   trailMeshes.forEach(m=>scene.remove(m)); trailMeshes=[];
@@ -1576,7 +1580,7 @@ renderQuestBar();
 let prevInv={dirt:S.inv.dirt,stone:S.inv.stone,bronze:S.inv.bronze||0,silver:S.inv.silver||0,gold:S.inv.gold};
 function tickQuests(){
   if(visitMode) return;
-  for(const h of HELPERS){ if(!S.helpers[h.helper] && Math.hypot(player.x-h.x,player.z-h.z)<3.2){
+  for(const h of HELPERS){ if(!h.away && !S.helpers[h.helper] && Math.hypot(player.x-h.x,player.z-h.z)<3.2){
     S.helpers[h.helper]=true; saveGame(); addCoins(5);
     showBubble(h.icon+' '+h.name, h.line+'\n(🤝 Helper met! +5 🪙 — check your 🧭 Journey!)'); } }
   const q=S.quest; if(!q){ prevInv={...S.inv}; return; }
@@ -2142,7 +2146,7 @@ function distP(x,z){ return Math.hypot(player.x-x,player.z-z); }
 function currentContext(){
   if(visitMode) return {k:'look', ic:'👀', lb:'LOOK', col:'#7c4dff'};
   if(player.driving) return {k:'exit', ic:'🚪', lb:'GET OUT', col:'#38b6ff'};
-  for(const n of npcs){ if(n.duelist&&n.state!=='ko'&&distP(n.x,n.z)<2.7) return {k:'duel', ic:'⚔️', lb:'DUEL', col:'#ff5d5d'}; }
+  for(const n of npcs){ if(n.duelist&&!n.away&&n.state!=='ko'&&distP(n.x,n.z)<2.7) return {k:'duel', ic:'⚔️', lb:'DUEL', col:'#ff5d5d'}; }
   const q=S.quest;
   if(q&&q.type==='rescue'&&typeof rescueEnt!=='undefined'&&rescueEnt&&rescueEnt.stage==='stuck'&&distP(rescueEnt.x,rescueEnt.z)<3.0) return {k:'help', ic:'🆘', lb:'HELP', col:'#ff5d5d'};
   if(digAtPlayer()) return {k:'dig', ic:'⛏️', lb:'DIG', col:'#ffa62b'};
@@ -2152,11 +2156,11 @@ function currentContext(){
   if(giverIdx>=0){ const gn=npcs[giverIdx]; if(gn&&distP(gn.x,gn.z)<3.2) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'}; }
   if(dailyAvailable()&&distP(musePlaza.position.x,musePlaza.position.z)<3.4) return {k:'talk', ic:'📅', lb:'TALK', col:'#43d17c'};
   if(distP(STALL_POS.x,STALL_POS.z)<3.2) return {k:'shop', ic:'🛍️', lb:'SHOP', col:'#7c4dff'};
-  for(const h of HELPERS){ if(distP(h.x,h.z)<3.0) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'}; }
+  for(const h of HELPERS){ if(!h.away&&distP(h.x,h.z)<3.0) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'}; }
   if(distP(musePlaza.position.x,musePlaza.position.z)<3.4||distP(musePlot.position.x,musePlot.position.z)<3.4) return {k:'talk', ic:'💬', lb:'TALK', col:'#43d17c'};
   if(onPlot()) return {k:'build', ic:'🔨', lb:'BUILD', col:'#ffa62b'};
   if(dog.found&&distP(dog.x,dog.z)<2.7) return {k:'pet', ic:'🐶', lb:'PET', col:'#ff7eb6'};
-  for(const n of npcs){ if(!n.duelist&&distP(n.x,n.z)<2.6) return {k:'wave', ic:'👋', lb:'WAVE', col:'#43d17c'}; }
+  for(const n of npcs){ if(!n.duelist&&!n.away&&distP(n.x,n.z)<2.6) return {k:'wave', ic:'👋', lb:'WAVE', col:'#43d17c'}; }
   return {k:'use', ic:'✋', lb:'USE', col:'#43d17c'};
 }
 let petCd=0;
@@ -2238,7 +2242,7 @@ const TOOL_RECIPES=[
  {tier:2, nm:'Bronze Shovel', cost:{bronze:3,stone:2}},
  {tier:3, nm:'Silver Shovel', cost:{silver:4,bronze:2}},
 ];
-const TOOL_BONUS=[0,0.25,0.4,0.6], TOOL_CD=[0.7,0.55,0.42,0.3];
+const TOOL_BONUS=[0,0.25,0.4,0.6], TOOL_CD=[1.6,0.8,0.55,0.4]; /* v3.3 design targets: 3.2s hand-dig ÷ the tool ladder (Old ×2, Stone ×4, Bronze ×6, Silver ×8) */
 function missingFor(cost){ const miss=[]; for(const k in cost){ const have=S.inv[k]||0; if(have<cost[k]) miss.push((cost[k]-have)+' more '+MAT_ICON[k]); } return miss; }
 function payCost(cost){ for(const k in cost) S.inv[k]-=cost[k]; updateInv(); }
 function menuRow(parent,ic,nm,small,btnTxt,mode,fn){
@@ -2322,7 +2326,7 @@ window.MMC.digHere=digHere;
 const HINTS={
   dog:{test:()=>!dog.found&&distP(dog.x,dog.z)<5.5, txt:'🐶 A puppy! That\'s Biscuit — let him reach you. He\'ll be your buddy and sniff out coins!'},
   dig:{test:()=>digPatches.some(p=>p.regen<=0&&distP(p.x,p.z)<3.2), txt:'⛏️ A dig patch! Stand on it and tap DIG — you never know what\'s buried.'},
-  duel:{test:()=>npcs.some(n=>n.duelist&&n.state!=='ko'&&distP(n.x,n.z)<4.5), txt:'⚔️ A rival duelist! Get close and your button becomes DUEL. Win coins and climb the sword ladder!'},
+  duel:{test:()=>npcs.some(n=>n.duelist&&!n.away&&n.state!=='ko'&&distP(n.x,n.z)<4.5), txt:'⚔️ A rival duelist! Get close and your button becomes DUEL. Win coins and climb the sword ladder!'},
   plot:{test:()=>onPlot(), txt:'🔨 This is YOUR plot! Tap BUILD, pick a piece, then tap a square to place it. Your whole town starts here.'},
   car:{test:()=>cars.some(c=>distP(c.x,c.z)<3.6), txt:'🚗 A city car! Tap RIDE to hop in — drive through the green gate to start the race.'},
   shop:{test:()=>distP(STALL_POS.x,STALL_POS.z)<3.6, txt:'🛍️ The shop stall! Tap SHOP for treasures and style. Golden rule: everything there can be earned by playing too.'},
@@ -2377,6 +2381,7 @@ if(V3.opening){
   if(V3.townStage<1) gateMeshes.forEach(gm=>{ gm.visible=false; });
 }
 function revealTown(stage){
+  if(window.__mmcFromNothing32) return; /* v3.2: from-nothing towns never restore the pre-built town */
   if(stage>=1&&V3.townStage<1){ gateMeshes.forEach(gm=>{ gm.visible=true; });
     hiddenCity.filter(h=>h.kind==='road').forEach(h=>{ h.m.visible=true; });
     V3.townStage=1; saveGame(); toast('🛤️ Paths appear across the meadow — your town is beginning!',3000); }
@@ -2414,15 +2419,9 @@ function v3loop(){
       dog.x=res.x; dog.z=res.z; dog.hop+=dt*sp*2.2;
       dog.mesh.position.set(dog.x,Math.abs(Math.sin(dog.hop))*0.12,dog.z); dog.mesh.rotation.y=dog.heading; }
   }
-  /* Bug #4, second half: neighbors step aside. Only NPC positions are
-     adjusted — the player's speed is never touched — and bodies stop
-     interpenetrating, which was the visible "blink/flicker". */
-  if(!visitMode&&!player.driving){
-    for(const n of npcs){ if(n.state==='ko') continue;
-      const dx=n.x-player.x, dz=n.z-player.z, d=Math.hypot(dx,dz);
-      if(d<1.3&&d>0.001){ const push=(1.3-d)*Math.min(1,dt*10); n.x+=dx/d*push; n.z+=dz/d*push; }
-      else if(d<=0.001){ n.x+=dt*1.2; } }
-  }
+  /* v3.2: the step-aside separation that used to live here is GONE by
+     Christopher's order — the player walks through characters and animals
+     freely; nobody steps aside, nobody blocks, nobody is pushed. */
   for(let i=revealAnim.length-1;i>=0;i--){ const m=revealAnim[i]; const s=Math.min(1,m.scale.x+dt*1.8); m.scale.setScalar(s); if(s>=1) revealAnim.splice(i,1); }
   if(sparkleSprite&&sparkleSprite.visible) sparkleSprite.position.y=1.9+Math.sin(v3t*3)*0.15;
 }
@@ -2523,7 +2522,7 @@ function camProximity(){
   let d=99;
   for(const c of colliders){ const dx=Math.max(c.x0-player.x,0,player.x-c.x1), dz=Math.max(c.z0-player.z,0,player.z-c.z1);
     const dd=Math.hypot(dx,dz); if(dd<d) d=dd; }
-  for(const n of npcs){ if(n.state==='ko') continue; const dd=Math.hypot(n.x-player.x,n.z-player.z); if(dd<d) d=dd; }
+  for(const n of npcs){ if(n.state==='ko'||n.away) continue; const dd=Math.hypot(n.x-player.x,n.z-player.z); if(dd<d) d=dd; }
   return d;
 }
 window.__mmcCam31=function(dt,t){
@@ -2746,5 +2745,1061 @@ window.MMC.v31={ V31, CAM31, setView:setView31, cycleView:cycleView31,
   playerScale:function(){ return playerMesh?+playerMesh.scale.x.toFixed(2):1; } };
 </script>
 
+<script>
+/* ================= V3.2 — CHRISTOPHER'S CORRECTIONS (Dec 8) =================
+   1. A NEW TOWN STARTS FROM NOTHING. Towns created fresh under v3.2 begin as
+      an empty meadow: open grass, nature, the camp spot, the Welcome Dig
+      patch, little Muse, Biscuit, and the car at the edge. NO pre-built
+      buildings, NO roads/gates/fountain/lamps, NO shop stall, NO crowd.
+      Every structure in the town is one the player placed. The existing cast
+      ARRIVES as the player builds: the first home-type piece brings the
+      first neighbor, more homes/pieces bring more; the market cart rolls in
+      with the first resident; Marco (or a race quest) sets up the race
+      gates; duelists wander in once questing is under way. The v3 two-wave
+      revealTown() is guarded off for these towns (surgical edit E11).
+      OLD SAVES (v1–v3.1, incl. slot archives) are completely untouched —
+      S.v32.fresh=false for them and none of this section's hiding runs.
+   2. PLAYER ALWAYS VISIBLE — occlusion fade: any building / tree /
+      fountain / placed piece between the camera and the player fades to
+      ~25% opacity (lerped, per-mesh cloned materials) and restores smooth.
+      Runs in every town, old and new; skipped in First-Person.
+   3. WALK THROUGH EVERYONE — surgical edits in the older layers: the v3
+      step-aside separation block is deleted (E12), the NPC loop skips
+      residents who haven't arrived (E1), and duels start ONLY from a
+      landed ACTION hit (n.engaged, E2–E5) — never from walking close. */
+window.MMC.version='MMC_V32';
+
+/* ---------- which towns are "from nothing"? ----------
+   fresh=true ONLY for a save born under v3.2: at its first boot there is
+   either no stored save at all, or the stored save is a just-created town
+   (seenIntro still false -> window.__mmcNewSave). A pre-v3.2 save has
+   seenIntro=true, so it can never be misread as fresh. Once written,
+   S.v32 travels inside the save (and inside slot archives) forever. */
+if(!visitMode && !S.v32){
+  S.v32={ fresh:(window.__mmcNewSave===true), arrived:[], spots:{}, cart:false, gates:false };
+  saveGame();
+}
+const V32=(!visitMode && S.v32)? S.v32 : null;
+if(V32){ if(!Array.isArray(V32.arrived)) V32.arrived=[];
+  if(!V32.spots||typeof V32.spots!=='object') V32.spots={}; }
+const FROM_NOTHING=!!(V32 && V32.fresh);
+window.__mmcFromNothing32=FROM_NOTHING;
+window.__mmcGatesOff32=FROM_NOTHING && !(V32 && V32.gates);
+
+/* ---------- the cast, arriving ---------- */
+const RES_QUEUE32=[4,10,5,11,6,12,7,8,9]; /* townsfolk interleaved with Pia, Marco, Stella */
+const HOME_IDS32=['roof','door','bed','tent','treehouse'];
+const MARCO32=npcs.findIndex(n=>n.helper==='marco');
+const stallHome32={x:STALL_POS.x, z:STALL_POS.z};
+let stallGroup32=null, stallSign32=null;
+
+function setNpcAway32(n, away){
+  n.away=away;
+  if(n.mesh) n.mesh.visible=!away;
+  if(n.tag) n.tag.visible=!away;
+  if(n.mark) n.mark.visible=!away && n.state!=='ko';
+  if(n.bar) n.bar.visible=!away && n.state!=='ko';
+}
+function arriveNpc32(idx, quiet){
+  const n=npcs[idx]; if(!n||!n.away) return;
+  let spot=V32.spots[idx];
+  if(!spot){
+    spot = n.duelist ? [n.home.x, n.home.z]
+                     : [-15.5+(Math.random()*4-2), 24+(Math.random()*4-2)]; /* just east of the player's plot */
+    V32.spots[idx]=spot;
+  }
+  n.home.x=spot[0]; n.home.z=spot[1]; n.x=spot[0]; n.z=spot[1]; n.tx=spot[0]; n.tz=spot[1];
+  setNpcAway32(n, false);
+  if(V32.arrived.indexOf(idx)<0) V32.arrived.push(idx);
+  saveGame();
+  if(!quiet){
+    if(n.duelist) toast('⚔️ A rival duelist wandered into the meadow, looking for a challenge!',3200);
+    else toast('🏠 '+(n.name||'A neighbor')+' just moved into your town! Go say hi!',3200);
+  }
+}
+function arriveCart32(){
+  if(!V32||V32.cart) return;
+  V32.cart=true; saveGame();
+  STALL_POS.x=stallHome32.x; STALL_POS.z=stallHome32.z;
+  if(stallGroup32) stallGroup32.visible=true;
+  if(stallSign32) stallSign32.visible=true;
+  toast('🛒 A market cart rolled into town! Tap it to shop — the ☰ Menu catalog works too!',3600);
+}
+function arriveGates32(){
+  if(!V32||V32.gates) return;
+  V32.gates=true; window.__mmcGatesOff32=false; saveGame();
+  gateMeshes.forEach(gm=>{ gm.visible=true; });
+  toast('🏁 The race gates are set up around the meadow — grab the car and chase the green gate!',3600);
+}
+function residentsTarget32(){
+  let homes=0, other=0;
+  for(const p of S.plot){ if(HOME_IDS32.indexOf(p.t)>=0) homes++; else other++; }
+  return Math.min(RES_QUEUE32.length, homes + Math.floor(other/4));
+}
+function duelistsTarget32(){
+  let t=((S.questsDone||0)>=1 || (S.wins||0)>0 || (S.quest&&S.quest.type==='duel'))?1:0;
+  const res=V32.arrived.filter(i=>npcs[i]&&!npcs[i].duelist).length;
+  t+=Math.floor(res/3);
+  return Math.min(4,t);
+}
+function tick32(){
+  if(!FROM_NOTHING) return;
+  /* the quest giver is never someone who hasn't arrived */
+  if(giverIdx>=0 && npcs[giverIdx] && npcs[giverIdx].away) assignNewGiver();
+  const q=S.quest;
+  /* a deliver quest brings its target to town — nothing can soft-lock */
+  if(q && q.type==='deliver' && q.npcIdx>=0 && npcs[q.npcIdx] && npcs[q.npcIdx].away) arriveNpc32(q.npcIdx);
+  /* residents arrive with building — one per tick, so it feels like moving in */
+  const resCount=V32.arrived.filter(i=>npcs[i]&&!npcs[i].duelist).length;
+  if(resCount<residentsTarget32()){
+    const nxt=RES_QUEUE32.find(i=>npcs[i]&&npcs[i].away);
+    if(nxt!==undefined) arriveNpc32(nxt);
+  }
+  /* the market cart: with the first resident, a placed stall, or a busy plot */
+  if(!V32.cart && (resCount>=1 || S.plot.some(p=>p.t==='stall') || S.plot.length>=5)) arriveCart32();
+  /* duelists wander in once questing is under way */
+  const duCount=V32.arrived.filter(i=>npcs[i]&&npcs[i].duelist).length;
+  if(duCount<duelistsTarget32()){
+    const nd=npcs.findIndex(n=>n.duelist&&n.away);
+    if(nd>=0) arriveNpc32(nd);
+  }
+  /* race gates: Marco sets them up, or a race quest needs them */
+  if(!V32.gates && ((MARCO32>=0 && V32.arrived.indexOf(MARCO32)>=0) || (q&&q.type==='race'))) arriveGates32();
+}
+
+/* ---------- from-nothing world setup (fresh towns only) ---------- */
+function setupFromNothing32(){
+  /* pre-built buildings + roads vanish — same classification v3 staging used */
+  scene.children.slice().forEach(m=>{
+    if(!m.isMesh) return;
+    if(m.geometry&&m.geometry.type==='BoxGeometry'&&m.position.y>0.4){
+      for(const b of buildingSpots){ if(b[2]>0&&Math.abs(m.position.x-b[0])<=b[2]/2+0.6&&Math.abs(m.position.z-b[1])<=b[3]/2+0.6){ m.visible=false; return; } }
+    }
+    if(m.geometry&&m.geometry.type==='PlaneGeometry'&&m.material&&m.material.color){
+      const col=m.material.color.getHex();
+      if(col===0x363d57||col===0xffd94d) m.visible=false;
+    }
+    /* street lamps are town furniture — a meadow doesn't have them */
+    if(m.geometry&&m.geometry.type==='CylinderGeometry'&&m.geometry.parameters&&Math.abs(m.geometry.parameters.radiusTop-0.07)<0.01&&Math.abs(m.geometry.parameters.height-3.4)<0.05) m.visible=false;
+    if(m.geometry&&m.geometry.type==='SphereGeometry'&&m.geometry.parameters&&m.geometry.parameters.radius<0.3&&m.position.y>3.4&&m.position.y<4) m.visible=false;
+  });
+  /* the fountain is a pre-built structure too */
+  scene.children.forEach(o=>{ if(o.isGroup&&Math.abs(o.position.x-10)<0.1&&Math.abs(o.position.z+10)<0.1) o.visible=false; });
+  /* …and their colliders come out. Colliders are rebuilt fresh on every
+     load and never saved, so this cannot touch an old save or a piece the
+     player placed (plot pieces collide through their own path). */
+  for(let i=colliders.length-1;i>=0;i--){ const c=colliders[i];
+    let kill=(Math.abs(c.x0-7.6)<0.01&&Math.abs(c.x1-12.4)<0.01&&Math.abs(c.z0+12.4)<0.01&&Math.abs(c.z1+7.6)<0.01);
+    if(!kill) for(const b of buildingSpots){ if(b[2]>0&&Math.abs(c.x0-(b[0]-b[2]/2))<0.01&&Math.abs(c.x1-(b[0]+b[2]/2))<0.01&&Math.abs(c.z0-(b[1]-b[3]/2))<0.01&&Math.abs(c.z1-(b[1]+b[3]/2))<0.01){ kill=true; break; } }
+    if(kill) colliders.splice(i,1);
+  }
+  /* race gates stay down until set up */
+  if(!V32.gates) gateMeshes.forEach(gm=>{ gm.visible=false; });
+  /* the shop stall: hide the group + its sign, and park STALL_POS far away
+     so every proximity test (context button, doAct, hint, tap-to-shop)
+     stays quiet until the market cart rolls in */
+  scene.children.forEach(o=>{
+    if(o.isGroup&&Math.abs(o.position.x-stallHome32.x)<0.2&&Math.abs(o.position.z-stallHome32.z)<0.2) stallGroup32=o;
+    if(o.isSprite&&Math.abs(o.position.x-stallHome32.x)<0.2&&Math.abs(o.position.z-stallHome32.z)<0.2) stallSign32=o;
+  });
+  if(!V32.cart){
+    if(stallGroup32) stallGroup32.visible=false;
+    if(stallSign32) stallSign32.visible=false;
+    STALL_POS.x=9999; STALL_POS.z=9999;
+  }
+  /* the whole cast starts away; recorded arrivals return to their spots */
+  npcs.forEach((n,i)=>{ setNpcAway32(n, V32.arrived.indexOf(i)<0); });
+  V32.arrived.slice().forEach(idx=>{ const n=npcs[idx]; if(!n) return;
+    const spot=V32.spots[idx];
+    if(spot){ n.home.x=spot[0]; n.home.z=spot[1]; n.x=spot[0]; n.z=spot[1]; n.tx=spot[0]; n.tz=spot[1]; }
+    setNpcAway32(n,false);
+  });
+  if(giverIdx>=0 && npcs[giverIdx] && npcs[giverIdx].away) assignNewGiver();
+  tick32();
+}
+if(FROM_NOTHING) setupFromNothing32();
+setInterval(tick32,400);
+
+/* ---------- 2. occlusion fade: the player is always visible ---------- */
+const occState32=new Map(); /* root -> {op, target} */
+let occRoots32=[];
+function occCollect32(){
+  const roots=[];
+  scene.children.forEach(m=>{ if(!m.isMesh||!m.visible) return;
+    if(m.geometry&&m.geometry.type==='BoxGeometry'&&m.position.y>0.4){
+      for(const b of buildingSpots){ if(b[2]>0&&Math.abs(m.position.x-b[0])<=b[2]/2+0.6&&Math.abs(m.position.z-b[1])<=b[3]/2+0.6){ roots.push(m); break; } } } });
+  scene.children.forEach(o=>{ if(!o.isGroup||!o.visible||o===playerMesh) return;
+    const ud=o.userData||{}; if(ud.armR||ud.wand||ud.tail) return; /* never fade a character */
+    let cyl=false, sph=false;
+    o.children.forEach(c=>{ if(c.isMesh&&c.geometry){ if(c.geometry.type==='CylinderGeometry') cyl=true; else if(c.geometry.type==='SphereGeometry') sph=true; } });
+    if(cyl&&sph) roots.push(o); /* trees and the fountain */
+  });
+  for(const k in plotMeshes){ const pm=plotMeshes[k]; if(pm&&pm.visible) roots.push(pm); }
+  occRoots32=roots;
+  /* forget fully-restored roots that have left the world */
+  occState32.forEach((st,r)=>{ if(st.op>=0.999 && roots.indexOf(r)<0) occState32.delete(r); });
+}
+const occRay32=new THREE.Raycaster();
+const occFrom32=new THREE.Vector3(), occTo32=new THREE.Vector3();
+let occLastCheck32=0;
+function occTick32(now){
+  if(now-occLastCheck32<90) return; occLastCheck32=now;
+  const blocked=new Set();
+  const fp=window.__mmcCam31State && window.__mmcCam31State.eff==='fp';
+  if(!fp && !creatorOpen && !visitMode && occRoots32.length){
+    occFrom32.copy(camera.position);
+    occTo32.set(player.x,(player.y||0)+1.35,player.z);
+    const dist=occFrom32.distanceTo(occTo32);
+    if(dist>2.5){
+      occRay32.set(occFrom32, occTo32.clone().sub(occFrom32).normalize());
+      occRay32.far=dist;
+      const hits=occRay32.intersectObjects(occRoots32,true);
+      for(const h of hits){
+        if(h.distance<dist-1.0){ let r=h.object; while(r&&occRoots32.indexOf(r)<0) r=r.parent; if(r) blocked.add(r); }
+      }
+    }
+  }
+  occRoots32.forEach(r=>{ let st=occState32.get(r); if(!st){ st={op:1,target:1}; occState32.set(r,st); }
+    st.target=blocked.has(r)?0.25:1; });
+}
+function occApply32(root, op){
+  const meshes=[];
+  if(root.isMesh) meshes.push(root);
+  else root.traverse(o=>{ if(o.isMesh) meshes.push(o); });
+  for(const m of meshes){
+    if(!m.userData.occC32){ m.material=m.material.clone(); m.userData.occC32=true; }
+    m.material.opacity=op;
+    m.material.transparent=op<0.995;
+    m.material.depthWrite=op>=0.995;
+  }
+}
+const occClock32=new THREE.Clock();
+function occLoop32(){
+  requestAnimationFrame(occLoop32);
+  const dt=Math.min(occClock32.getDelta(),0.05);
+  occTick32(performance.now());
+  occState32.forEach((st)=>{
+    if(st.op===st.target) return;
+    st.op+=(st.target-st.op)*Math.min(1,dt*9);
+    if(Math.abs(st.op-st.target)<0.012) st.op=st.target;
+  });
+  occState32.forEach((st,r)=>{ if(st.op!==st._applied){ st._applied=st.op; occApply32(r,st.op); } });
+}
+if(!visitMode){ setInterval(occCollect32,800); occCollect32(); occLoop32(); }
+
+window.MMC.v32={ get fresh(){ return FROM_NOTHING; }, get state(){ return S.v32; },
+  arriveNpc32, arriveCart32, arriveGates32, residentsTarget32,
+  occRoots:()=>occRoots32, occOp:(r)=>{ const st=occState32.get(r); return st?st.op:null; } };
+</script>
+<script>
+/* ================= V3.3 — CHRISTOPHER'S THIRD FEEL-TEST (Dec 9) =================
+   Played live v3.1; nine fixes, in his words:
+   1. CARS TOO SMALL — every car is scaled ×1.6, with its driving footprint,
+      step-out distance and pickup reach grown to match. Race gates are
+      3.4-radius rings at y=3.4 — the bigger car still passes clean through.
+   2. DRIVING CAMERA — ROOT CAUSE FOUND in the v3.1 controller: it computed
+      `focus = driving || player` where `driving` is a BOOLEAN, so while
+      driving the "focus" was `true`, focus.heading was undefined, the
+      look-ahead went NaN and lookAt() pitched the camera into the sky.
+      v3.3 drives with its own chase camera: behind and slightly above the
+      car, looking down its heading at road level, for the whole drive.
+   3. FRIEND OR FOE — every person now wears a floating status card: name,
+      a friendliness bar (red = wary → green = friendly) and trust hearts.
+      Rivals are red-named with ⚔️ RIVAL on the card. Ambient neighbors
+      have NO code path that damages the player (the only hp-loss site sits
+      inside state==='fight', which needs n.engaged, which only the
+      player's own landed DUEL hit sets — audited + playthrough-proven).
+   4. HEALTH — the heart pool starts at 10 and GROWS: +1 per milestone,
+      +1 per 3 quests (up to +3), +1 for the first duel won, +1 for
+      finishing the objective chain — cap 20. A duel hit costs HALF a
+      heart and the breather between hits is longer (surgical edit in the
+      v1 loop): time-to-KO at spawn ≈ 26s of standing still, vs ~6s in v3.1.
+      Max hearts persist in S.v33.maxHp; old saves gain the new base on
+      load and start full, exactly as they always started full at 5.
+   5. BISCUIT — his follow anchor moved from 1.4 behind to 3.1 behind +
+      1.4 to the side (surgical edit in the v1 loop): he trails and
+      parallel-runs, never stands in the walking line. His find-you intro
+      and coin trick are untouched.
+   6. NEXT-STEP HINTS — a slim gold "Next: …" line rides in the top strip
+      (and fades while moving, like the rest of the chrome): the active
+      quest's target, or the current objective in plain words. Plus
+      first-use chips for driving, pits, filling and stacking.
+   7. EMPTY TOWN — re-verified, and the helper trio leaves the by-count
+      arrival queue: Pia arrives when a park/garden piece exists, Marco
+      with a carport/garage (or a race quest), Stella with a treehouse /
+      telescope / slide (or a quest that names her). Nobody pre-exists.
+   8. WHAT THINGS ARE FOR — the first time each material lands in the bag
+      (patch dig OR pit dig) a chip names it, its strength tier and its
+      use; How to Play gains a "What things are for" page: every material
+      + the full 9-rung ladder, what coins buy, what hearts/trust mean.
+   9. REAL DIGGING + FREE BUILD-UP — DIG now digs the ground itself:
+      a tile sinks one layer per dig (1 dirt → 2 stone → 3 deep
+      obsidian-dark), each layer yielding its own material table (rarer
+      deeper). The ground plane discards fragments inside dug tiles
+      (one patched shader, a 64-rect uniform list), so a pit is a real
+      hole you stand in; groundHeight() dips into it, walking out just
+      steps up — never a trap — and FILL (same context button, 1 dirt)
+      packs a layer back. Building stacks: a piece whose level is taken
+      in a cell lands on top at +1.5 per level, no cap, and a translucent
+      ghost in Build Mode shows exactly where the selected piece will
+      land, stack height included.
+   SAVE DELTAS (old saves): append-only S.v33 {maxHp, dig, disp, seenMat,
+   dmgEvents}; newly PLACED plot pieces record lv (0 = the old ground
+   level — pre-v3.3 pieces have no lv and read as 0). Nothing else in an
+   old save is written by this section except the health grant itself. */
+window.MMC.version='MMC_V33';
+
+/* ---------- save: append-only S.v33 ---------- */
+if(!S.v33) S.v33={maxHp:0, dig:{}, disp:{}, seenMat:{}, dmgEvents:0};
+if(typeof S.v33.maxHp!=='number') S.v33.maxHp=0;
+if(!S.v33.dig||typeof S.v33.dig!=='object') S.v33.dig={};
+if(!S.v33.disp||typeof S.v33.disp!=='object') S.v33.disp={};
+if(!S.v33.seenMat||typeof S.v33.seenMat!=='object') S.v33.seenMat={};
+const V33=S.v33;
+const DIG33=visitMode? {} : V33.dig;
+
+/* ---------- 4. health: a pool that starts at 10 and grows ---------- */
+function entitledHp33(){
+  let bonus=Object.keys(S.miles||{}).length;                 /* +1 per milestone */
+  bonus+=Math.min(3,Math.floor((S.questsDone||0)/3));        /* +1 per 3 quests, up to +3 */
+  if((S.wins||0)>=1) bonus+=1;                               /* first duel won */
+  if(S.objIdx>=OBJECTIVES.length) bonus+=1;                  /* objective chain finished */
+  return Math.min(20, 10+bonus);
+}
+function applyHealth33(announce){
+  const ent=entitledHp33();
+  if(ent>(V33.maxHp||0)){ const gain=ent-(V33.maxHp||0); V33.maxHp=ent; player.maxHp=ent;
+    player.hp=Math.min(ent, player.hp+gain); updateHUD();
+    if(announce) toast('❤️ Your heart pool grew! Now '+ent+' hearts — milestones make you tougher!',3200);
+    if(!visitMode) saveGame(); }
+  else if(player.maxHp!==(V33.maxHp||10)){ player.maxHp=V33.maxHp||10; player.hp=Math.min(player.maxHp,player.hp); updateHUD(); }
+}
+player.maxHp=Math.max(10, entitledHp33());
+if((V33.maxHp||0)<player.maxHp) V33.maxHp=player.maxHp;
+player.hp=player.maxHp; updateHUD(); if(!visitMode) saveGame();
+setInterval(()=>applyHealth33(true),600);
+window.__mmcDmg33=function(){ V33.dmgEvents=(V33.dmgEvents||0)+1; return 0.5; };
+const _updateHUD33=updateHUD;
+updateHUD=function(){ _updateHUD33();
+  if(player.maxHp>12) $('hearts').textContent='♥'.repeat(Math.ceil(Math.max(0,player.hp)))+' '+player.hp+'/'+player.maxHp; };
+window.MMC.updateHUD=updateHUD;
+
+/* ---------- 1. cars at real-car scale ---------- */
+const CAR_SCALE33=1.6;
+cars.forEach(c=>{ c.mesh.scale.setScalar(CAR_SCALE33); });
+window.__mmcCarR33=2.3; window.__mmcExit33=2.7; window.__mmcCarPickup33=2.5;
+
+/* ---------- 2. the driving chase camera ---------- */
+const _cam31prev33=window.__mmcCam31;
+const DRIVE_CAM33={ explorer:{back:11.5, high:5.4, lead:4.5, fov:62}, close:{back:8.5, high:4.0, lead:3.5, fov:58} };
+let driveSnap33=true;
+window.__mmcCam31=function(dt,t){
+  if(!player.driving){ driveSnap33=true; _cam31prev33(dt,t); return; }
+  const car=player.driving;
+  const base=DRIVE_CAM33[V31.view==='close'?'close':'explorer'];
+  CAM31.eff='drive'; CAM31.frozen=false;
+  const hx=Math.sin(car.heading), hz=Math.cos(car.heading);
+  const tx=car.x-hx*base.back, tz=car.z-hz*base.back;
+  if(driveSnap33){ driveSnap33=false; camera.position.set(tx,base.high,tz); }
+  else { const kp=1-Math.pow(0.0018,dt);
+    camera.position.x=lerp(camera.position.x,tx,kp);
+    camera.position.z=lerp(camera.position.z,tz,kp);
+    camera.position.y=lerp(camera.position.y,base.high,kp); }
+  camera.lookAt(car.x+hx*base.lead, 1.15, car.z+hz*base.lead);
+  if(Math.abs(camera.fov-base.fov)>0.05){ camera.fov=lerp(camera.fov,base.fov,1-Math.pow(0.001,dt)); camera.updateProjectionMatrix(); }
+  CAM31.back=base.back; CAM31.high=base.high; CAM31._lastEff='drive';
+  CAM31.cx=camera.position.x; CAM31.cy=camera.position.y; CAM31.cz=camera.position.z;
+  CAM31.ax=car.x; CAM31.az=car.z;
+};
+
+/* ---------- 3. friend or foe: status cards over every head ---------- */
+const RIVAL_NAMES33=['Rex','Vex','Bruno','Zara'];
+npcs.forEach((n,i)=>{ if(n.duelist&&!n.name) n.name=RIVAL_NAMES33[i%RIVAL_NAMES33.length]; });
+function dispOf33(n){ if(n.duelist) return 0; const i=npcs.indexOf(n);
+  if(V33.disp[i]===undefined) V33.disp[i]=n.helper?70:50; return V33.disp[i]; }
+function bumpDisp33(n,amt){ if(!n||n.duelist) return; const i=npcs.indexOf(n); const before=dispOf33(n);
+  V33.disp[i]=Math.max(0,Math.min(100,before+amt));
+  if(V33.disp[i]!==before){ drawStatus33(n); if(!visitMode) saveGame(); } }
+function roundRect33(g,x,y,w,h,r){ g.beginPath(); g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r);
+  g.arcTo(x+w,y+h,x,y+h,r); g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath(); }
+function statusSprite33(){
+  const c=document.createElement('canvas'); c.width=256; c.height=84; const tex=new THREE.CanvasTexture(c);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true}));
+  sp.scale.set(2.35,0.77,1); sp.userData={c,tex}; return sp; }
+function drawStatus33(n){ const sp=n.tag33; if(!sp) return; const g=sp.userData.c.getContext('2d');
+  g.clearRect(0,0,256,84);
+  const disp=dispOf33(n);
+  g.font='900 27px Trebuchet MS, sans-serif'; g.textAlign='center';
+  g.lineWidth=5; g.strokeStyle='rgba(10,14,34,.85)';
+  const label=n.duelist? ('⚔️ '+n.name+' — RIVAL') : ((n.icon?n.icon+' ':'')+n.name);
+  g.strokeText(label,128,28); g.fillStyle=n.duelist?'#ff7070':'#ffffff'; g.fillText(label,128,28);
+  g.fillStyle='rgba(10,14,34,.78)'; roundRect33(g,58,38,140,13,6); g.fill();
+  g.fillStyle=n.duelist? '#ff4040' : ('hsl('+Math.round(disp*1.2)+',85%,45%)');
+  roundRect33(g,61,41, n.duelist?134:Math.max(6,134*disp/100), 7, 3); g.fill();
+  if(!n.duelist){ const hearts=disp>=85?3: disp>=65?2: disp>=45?1:0;
+    if(hearts){ g.font='19px serif'; g.fillStyle='#ff7eb6'; g.fillText('♥'.repeat(hearts),128,76); } }
+  sp.userData.tex.needsUpdate=true; }
+npcs.forEach(n=>{ const sp=statusSprite33(); n.tag33=sp; scene.add(sp); drawStatus33(n); });
+setInterval(()=>{ const t=performance.now()/1000;
+  for(const n of npcs){ const sp=n.tag33; if(!sp) continue;
+    const sf=n.mesh.userData.scaleF||1;
+    sp.position.set(n.x,(n.duelist?3.62 : n.helper?3.18 : 3.02)*sf + Math.sin(t*2+(n.x||0))*0.05, n.z);
+    sp.visible=!(n.away||n.state==='ko'); }
+},120);
+let lastQuests33=S.questsDone||0;
+setInterval(()=>{ if((S.questsDone||0)>lastQuests33){ lastQuests33=S.questsDone;
+  if(giverIdx>=0&&npcs[giverIdx]) bumpDisp33(npcs[giverIdx],15); } },500);
+
+/* ---------- 5. Biscuit trails behind-and-beside ---------- */
+window.__mmcDogBack33=3.1; window.__mmcDogSide33=1.4;
+
+/* ---------- 6. the "Next:" line + first-use chips ---------- */
+document.head.insertAdjacentHTML('beforeend','<style>'
++'#nextBar33{position:fixed;top:calc(126px + env(safe-area-inset-top));left:8px;z-index:21;background:rgba(20,26,52,.92);color:#ffe9a3;border:2px solid #ffd94d;border-radius:999px;padding:5px 13px;font-weight:800;font-size:14px;max-width:86vw;transition:opacity .35s ease;pointer-events:none}'
++'</style>');
+document.body.insertAdjacentHTML('beforeend','<div id="nextBar33">Next: …</div>');
+function nextText33(){
+  if(visitMode) return 'Next: look around — this is a friend\u2019s town';
+  const q=S.quest;
+  if(q&&typeof questShort==='function'){ try{ return 'Next: '+questShort(q); }catch(e){} }
+  const s=currentObjectiveText().replace(/^🎯\s*/,'').replace(/^Objective \d+\/\d+:\s*/,'').replace(/^Free play:?\s*/,'').replace(/\s*· prize.*$/,'');
+  return 'Next: '+s;
+}
+setInterval(()=>{ const el=$('nextBar33'); if(!el) return;
+  el.textContent=nextText33();
+  const moving=(player.vel||0)>0.5||(player.driving&&Math.abs(player.driving.speed)>1.5);
+  el.style.opacity=moving?'0.16':'1';
+  el.style.display=(creatorOpen||buildMode)?'none':'block';
+},300);
+HINTS.drive33={test:()=>!!player.driving, txt:'🚗 Driving! Left thumb steers — slide up to speed up, down to slow down or reverse. The camera rides behind your car.'};
+HINTS.pit33={test:()=>pitDepthAt33(player.x,player.z)>0, txt:'🕳️ You\u2019re standing in a pit YOU dug! Deeper layers hide rarer treasure — and you can always walk or jump out. Pits are never traps.'};
+HINTS.fill33={test:()=>pitDepthAt33(player.x,player.z)>=3, txt:'🧱 Bottom layer — bedrock below! With 🟤 dirt in your bag, the button becomes FILL and packs one layer back in.'};
+HINTS.stack33={test:()=>{ if(!buildMode) return false; const cell=cellAt(player.x,player.z); if(!cell) return false;
+    const def=PIECE_BY_ID[selPiece]; if(!def) return false;
+    return S.plot.some(pc=>pc.x===cell.cx&&pc.z===cell.cz&&PIECE_BY_ID[pc.t]&&PIECE_BY_ID[pc.t].tier===def.tier); },
+  txt:'🏗️ That level is already taken on this square — tap to place and the piece STACKS on top. Build as high as you like!'};
+
+/* ---------- 8. what things are for: first-pickup chips + the page ---------- */
+const MAT_INFO33={
+  dirt:  {ic:'🟤', nm:'Dirt',   tier:1, use:'fills pits back in, and crafts paths & fences'},
+  stone: {ic:'🪨', nm:'Stone',  tier:3, use:'walls, lamps and the Stone Shovel'},
+  bronze:{ic:'🟠', nm:'Bronze', tier:4, use:'the Bronze Shovel, shields & helmets — stronger than stone'},
+  silver:{ic:'⚪', nm:'Silver', tier:6, use:'the Silver Shovel and the mighty Silver Sword'},
+  gold:  {ic:'🟡', nm:'Gold',   tier:7, use:'forging sword upgrades — rich-looking and strong'},
+};
+let chipTimer33=null;
+function showChip33(txt,ms){ $('hintTxt').textContent=txt; $('hintChip').style.display='block';
+  clearTimeout(hintTimer); clearTimeout(chipTimer33);
+  chipTimer33=setTimeout(()=>{ $('hintChip').style.display='none'; },ms||6500); }
+function matChip33(mat){ const m=MAT_INFO33[mat]; if(!m||V33.seenMat[mat]) return; V33.seenMat[mat]=true;
+  if(!visitMode) saveGame();
+  showChip33(m.ic+' '+m.nm+' — building material, tier '+m.tier+' of 9. Used for: '+m.use+'.'); }
+const _digHere33prev=digHere;
+digHere=function(){ const before={}; for(const k in MAT_INFO33) before[k]=S.inv[k]||0;
+  _digHere33prev();
+  for(const k in MAT_INFO33){ if((S.inv[k]||0)>before[k]) matChip33(k); } };
+window.MMC.digHere=digHere;
+{ const card=document.querySelector('#helpPanel .card');
+  if(card){ const d=document.createElement('div');
+    d.innerHTML='<h3>🧭 What things are for</h3>'
+    +'<p><b>🪙 Coins</b> buy building pieces and treasures at the market stall and in the Shop — and neighbors trade with them on quests.</p>'
+    +'<p><b>Materials</b> are what you dig up. Stronger materials make stronger tools and gear. The strength ladder: <b>1 Dirt · 2 Brick · 3 Stone · 4 Bronze · 5 Iron &amp; Steel · 6 Silver · 7 Gold · 8 Platinum · 9 Diamond</b> — and the deeper you dig, the rarer the finds.</p>'
+    + Object.keys(MAT_INFO33).map(k=>{ const m=MAT_INFO33[k]; return '<p>'+m.ic+' <b>'+m.nm+'</b> — tier '+m.tier+' of 9 · used for: '+m.use+'.</p>'; }).join('')
+    +'<p><b>❤️ Hearts</b> are your health. A rival\u2019s duel hit costs half a heart — and ONLY a rival you chose to duel can hurt you. Friendly neighbors never attack, ever. Heart pickups heal you, and finishing milestones grows your heart pool, up to 20.</p>'
+    +'<p><b>💗 The card over each person</b> shows their name and a friendliness bar (red = wary, green = friendly) with trust hearts. Wave, talk and finish quests to earn trust.</p>'
+    +'<p><b>⚔️ Rivals</b> wear a red name and a sword mark. A duel starts only when YOU tap DUEL — never by walking close.</p>'
+    +'<p><b>🕳️ Digging</b> works anywhere on open grass: each DIG sinks the ground one layer (dirt, stone, then deep dark stone). Rarer materials hide deeper. FILL packs a layer back for 1 🟤 dirt.</p>';
+    const anchor=$('btnCloseHelp'); if(anchor) card.insertBefore(d,anchor); else card.append(d); } }
+
+/* ---------- 9a. real digging: pits in the ground itself ---------- */
+const PIT_STEP33=0.55, PIT_MAX33=3, PIT_CAP33=60, PIT_TILE33=2;
+const LAYER_COL33=[0x9a6b42, 0x8d99c9, 0x35304a]; /* layer 1 dirt, 2 stone, 3 deep obsidian-dark */
+function pitKey33(x,z){ return Math.floor(x/PIT_TILE33)+','+Math.floor(z/PIT_TILE33); }
+function pitDepthAt33(x,z){ return DIG33[pitKey33(x,z)]||0; }
+function pitTileCenter33(k){ const p=k.split(','); return {x:(+p[0])*PIT_TILE33+1, z:(+p[1])*PIT_TILE33+1}; }
+const pitVecs33=[]; for(let i=0;i<64;i++) pitVecs33.push(new THREE.Vector4(0,0,-1,-1));
+const pitU33={value:pitVecs33}, pitN33={value:0};
+function syncPitUniforms33(){ let i=0;
+  for(const k in DIG33){ if(!DIG33[k]||i>=64) continue; const p=k.split(','), gx=+p[0], gz=+p[1];
+    pitVecs33[i].set(gx*2+0.07, gz*2+0.07, gx*2+1.93, gz*2+1.93); i++; }
+  pitN33.value=i; }
+const pitMeshes33={};
+function removePitMesh33(k){ const g=pitMeshes33[k]; if(g){ scene.remove(g); delete pitMeshes33[k]; } }
+function renderPit33(k){ removePitMesh33(k); const d=DIG33[k]; if(!d){ syncPitUniforms33(); return; }
+  const c=pitTileCenter33(k); const g=new THREE.Group();
+  for(let layer=1;layer<=d;layer++){ const col=LAYER_COL33[layer-1];
+    const yMid=-(layer-0.5)*PIT_STEP33;
+    const mkWall=(x,z,ry)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(1.86,PIT_STEP33,0.1), M(col));
+      m.position.set(x,yMid,z); m.rotation.y=ry; g.add(m); };
+    mkWall(c.x, c.z-0.93, 0); mkWall(c.x, c.z+0.93, 0);
+    mkWall(c.x-0.93, c.z, Math.PI/2); mkWall(c.x+0.93, c.z, Math.PI/2); }
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(1.96,0.1,1.96), M(LAYER_COL33[d-1]));
+  floor.position.set(c.x,-d*PIT_STEP33-0.05,c.z); g.add(floor);
+  scene.add(g); pitMeshes33[k]=g; syncPitUniforms33(); }
+if(!visitMode){
+  ground.material.onBeforeCompile=function(sh){
+    sh.uniforms.uPits33=pitU33; sh.uniforms.uPitN33=pitN33;
+    sh.vertexShader=('varying vec3 vPitW33;\n'+sh.vertexShader)
+      .replace('#include <project_vertex>','#include <project_vertex>\n vPitW33=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader=('uniform vec4 uPits33[64];\nuniform int uPitN33;\nvarying vec3 vPitW33;\n'+sh.fragmentShader)
+      .replace('#include <dithering_fragment>',
+        'for(int i=0;i<64;i++){ if(i>=uPitN33) break; vec4 r=uPits33[i]; if(vPitW33.x>r.x&&vPitW33.x<r.z&&vPitW33.z>r.y&&vPitW33.z<r.w) discard; }\n#include <dithering_fragment>');
+  };
+  ground.material.needsUpdate=true;
+  for(const k in DIG33) renderPit33(k);
+}
+const _groundHeight33=groundHeight;
+groundHeight=function(x,z){ const h=_groundHeight33(x,z);
+  if(h<=0&&!visitMode){ const d=pitDepthAt33(x,z); if(d>0) return -d*PIT_STEP33; } return h; };
+window.MMC.groundHeight=groundHeight;
+function diggable33(gx,gz){ if(visitMode) return false;
+  const cx=gx*2+1, cz=gz*2+1;
+  if(Math.abs(cx)>69||Math.abs(cz)>69) return false;
+  if(Math.abs(cx)<5.4||Math.abs(cz)<5.4) return false;                              /* cross roads */
+  if(Math.abs(Math.abs(cx)-46)<4.4||Math.abs(Math.abs(cz)-46)<4.4) return false;     /* ring roads */
+  if(cx>PLOT.x0-1&&cx<PLOT.x1+1&&cz>PLOT.z0-1&&cz<PLOT.z1+1) return false;           /* the plot */
+  if(Math.abs(cx-10)<12.5&&Math.abs(cz-10)<12.5) return false;                      /* the plaza */
+  for(const c of colliders){ if(cx>c.x0-0.5&&cx<c.x1+0.5&&cz>c.z0-0.5&&cz<c.z1+0.5) return false; }
+  for(const p of digPatches){ if(Math.hypot(cx-p.x,cz-p.z)<2.6) return false; }      /* patches keep their own game */
+  if(_groundHeight33(cx,cz)>0) return false;                                        /* ramps */
+  return true; }
+const DIG_YIELD33=[null,
+  {dirt:0.62, stone:0.30, bronze:0.08},
+  {stone:0.55, dirt:0.20, bronze:0.17, silver:0.08},
+  {stone:0.34, bronze:0.26, silver:0.24, gold:0.16}];
+function digPit33(gx,gz){ if(player.digCd>0) return;
+  if(!V3.shovel){ toast('🖐️ You need a shovel first! Something sparkles ✨ in the grass near your camp…',2400); return; }
+  const k=gx+','+gz, d=DIG33[k]||0;
+  if(d>=PIT_MAX33){ toast('⛏️ Bedrock! This pit is as deep as digging goes — three layers down.',1800); return; }
+  if(d===0&&Object.keys(DIG33).length>=PIT_CAP33){ toast('🕳️ That\u2019s a LOT of holes! Fill one back in before digging new ones.',2200); return; }
+  const nd=d+1;
+  if(nd>=PIT_MAX33&&V3.toolTier<3){ toast('🥄 Too hard! The deep layer is obsidian-class — only the SILVER Shovel, the best tool there is, can break it.',2800); return; }
+  player.digCd=pitDigTime33(nd);
+  DIG33[k]=nd; renderPit33(k);
+  let r=Math.random(), mat='dirt'; const table=DIG_YIELD33[nd];
+  for(const m in table){ if(r<table[m]){ mat=m; break; } r-=table[m]; }
+  S.inv[mat]=(S.inv[mat]||0)+1;
+  if(V3.toolTier>0&&Math.random()<TOOL_BONUS[V3.toolTier]){ S.inv[mat]++;
+    setTimeout(()=>toast('🔧 Your '+TOOL_NAMES[V3.toolTier]+' pried out a bonus '+MAT_ICON[mat]+'!',1500),350); }
+  S.stats.dug++; S.stats.deepest=Math.max(S.stats.deepest,nd);
+  updateInv(); saveGame();
+  toast('⛏️ Layer '+nd+' — you dug up '+MAT_ICON[mat]+'!',1300);
+  matChip33(mat); checkProgress(); }
+function fillPit33(gx,gz){ const k=gx+','+gz, d=DIG33[k]||0; if(d<=0) return;
+  if((S.inv.dirt||0)<1){ toast('🧱 You need 1 🟤 dirt to fill a layer — dig somewhere shallow to get some!',2000); return; }
+  S.inv.dirt--; const nd=d-1;
+  if(nd<=0){ delete DIG33[k]; removePitMesh33(k); syncPitUniforms33(); }
+  else { DIG33[k]=nd; renderPit33(k); }
+  updateInv(); saveGame();
+  toast(nd>0? '🧱 Filled one layer — this pit is '+nd+' layer'+(nd>1?'s':'')+' deep now.' : '🧱 Pit filled — flat ground again!',1400); }
+
+/* ---------- 9b. free build-up: stacking + the ghost ---------- */
+const STACK_H33=1.5;
+function stackKey33(cx,cz,tier,lv){ return cx+','+cz+','+tier+','+lv; }
+function tierCount33(cx,cz,tier){ let n=0;
+  for(const pc of S.plot){ const def=PIECE_BY_ID[pc.t]; if(def&&pc.x===cx&&pc.z===cz&&def.tier===tier) n++; } return n; }
+function tierBaseY33(tier){ return tier===0?0 : (tier===1?0.12:1.62); }
+renderPlot=function(pieces){
+  while(plotGroup.children.length) plotGroup.remove(plotGroup.children[0]);
+  for(const k in plotMeshes) delete plotMeshes[k];
+  pieces.forEach(pc=>{ const def=PIECE_BY_ID[pc.t]; if(!def) return;
+    const mesh=buildPieceMesh(pc.t); const c=cellCenter(pc.x,pc.z);
+    mesh.position.set(c.x, tierBaseY33(def.tier)+(pc.lv||0)*STACK_H33, c.z);
+    mesh.rotation.y=(pc.r||0)*Math.PI/2;
+    plotGroup.add(mesh); plotMeshes[stackKey33(pc.x,pc.z,def.tier,pc.lv||0)]=mesh; });
+};
+window.MMC.renderPlot=renderPlot;
+renderPlot(activePlot);
+placeAt=function(cx,cz){
+  if(eraseMode){
+    let bestIdx=-1, bestScore=-1;
+    S.plot.forEach((pc,i)=>{ if(pc.x!==cx||pc.z!==cz) return; const def=PIECE_BY_ID[pc.t]; if(!def) return;
+      const score=def.tier*10+(pc.lv||0); if(score>bestScore){ bestScore=score; bestIdx=i; } });
+    if(bestIdx<0){ toast('Nothing to erase there.'); return; }
+    const def0=PIECE_BY_ID[S.plot[bestIdx].t];
+    const refund=def0.pack?0:Math.floor(def0.price/2);
+    S.plot.splice(bestIdx,1); S.coins+=refund; renderPlot(S.plot); updateHUD(); saveGame();
+    toast('🧽 Removed the top piece! +'+refund+' 🪙 refund'); return; }
+  const def=PIECE_BY_ID[selPiece]; if(!def) return;
+  const lv=tierCount33(cx,cz,def.tier);
+  const price=effPrice(def), hasCrafted=S.crafted&&S.crafted[selPiece]>0;
+  if(!hasCrafted&&S.coins<price){ toast('😢 Not enough coins! Earn more: duels ⚔️, races 🏁, digging ⛏️, coin hunting 🪙'); return; }
+  const before=plotRank(S.plot.length);
+  if(hasCrafted){ S.crafted[selPiece]--; toast('🎁 Used a crafted '+def.nm+' — free!'); }
+  else S.coins-=price;
+  S.plot.push({t:selPiece,x:cx,z:cz,r:pieceRot,lv:lv}); S.stats.placed++;
+  S.stats.highest=Math.max(S.stats.highest, def.tier+1+lv);
+  renderPlot(S.plot); updateHUD(); saveGame(); buildPalette();
+  const after=plotRank(S.plot.length);
+  if(after!==before) toast('🏆 Plot upgraded: '+after+'!');
+  else if(lv>0) toast('🏗️ Stacked! '+def.nm+' — that level is now '+(lv+1)+' high here!');
+  else toast('✔ Placed '+def.nm+'!');
+};
+window.MMC.placeAt=placeAt;
+let ghost33=null, ghostKey33='';
+function ghostTarget33(){ const cell=cellAt(player.x,player.z); if(!cell) return null;
+  const def=PIECE_BY_ID[selPiece]; if(!def) return null;
+  return {cx:cell.cx, cz:cell.cz, def:def, lv:tierCount33(cell.cx,cell.cz,def.tier)}; }
+setInterval(()=>{ if(!buildMode||visitMode){ if(ghost33) ghost33.visible=false; return; }
+  const t=ghostTarget33(); if(!t){ if(ghost33) ghost33.visible=false; return; }
+  const key=t.cx+','+t.cz+','+t.def.id+','+t.lv+','+pieceRot;
+  if(key!==ghostKey33||!ghost33){ ghostKey33=key;
+    if(ghost33) scene.remove(ghost33);
+    ghost33=buildPieceMesh(t.def.id);
+    ghost33.traverse(o=>{ if(o.isMesh){ o.material=o.material.clone(); o.material.transparent=true;
+      o.material.opacity=0.45; o.material.depthWrite=false; } });
+    scene.add(ghost33); }
+  const c=cellCenter(t.cx,t.cz);
+  ghost33.position.set(c.x, tierBaseY33(t.def.tier)+t.lv*STACK_H33, c.z);
+  ghost33.rotation.y=pieceRot*Math.PI/2; ghost33.visible=true;
+},120);
+
+/* ---------- context + actions: DIG / FILL join the one button ---------- */
+const _ctx33prev=currentContext;
+function pitCtx33(){ if(visitMode||buildMode||creatorOpen||player.driving) return null;
+  const ownK=pitKey33(player.x,player.z), ownD=DIG33[ownK]||0, op=ownK.split(',');
+  if(ownD>0){
+    if(ownD>=PIT_MAX33) return (S.inv.dirt||0)>0? {k:'fill33', ic:'🧱', lb:'FILL', col:'#8a5a2b', gx:+op[0], gz:+op[1]} : null;
+    return {k:'dig33', ic:'⛏️', lb:'DIG DEEPER', col:'#ffa62b', gx:+op[0], gz:+op[1]}; }
+  const ax=player.x+Math.sin(player.heading)*1.5, az=player.z+Math.cos(player.heading)*1.5;
+  const aK=pitKey33(ax,az), aD=DIG33[aK]||0, ap=aK.split(',');
+  if(aD>0&&(S.inv.dirt||0)>0) return {k:'fill33', ic:'🧱', lb:'FILL', col:'#8a5a2b', gx:+ap[0], gz:+ap[1]};
+  if(diggable33(+ap[0],+ap[1])) return {k:'dig33', ic:'⛏️', lb:'DIG', col:'#ffa62b', gx:+ap[0], gz:+ap[1]};
+  if(diggable33(+op[0],+op[1])) return {k:'dig33', ic:'⛏️', lb:'DIG', col:'#ffa62b', gx:+op[0], gz:+op[1]};
+  return null; }
+currentContext=function(){ const c=_ctx33prev();
+  if(c.k==='duel'||c.k==='help'||c.k==='dig'||c.k==='look') return c;
+  const pc=pitCtx33();
+  if(pc){ if(pitDepthAt33(player.x,player.z)>0) return pc;   /* standing in a pit: dig/fill beats waving */
+    if(c.k==='use') return pc; }
+  return c; };
+const _doAct33prev=doAct;
+doAct=function(){ if(!visitMode&&!creatorOpen&&!player.driving){
+    const ctx=currentContext();
+    if(ctx.k==='dig33'){ digPit33(ctx.gx,ctx.gz); return; }
+    if(ctx.k==='fill33'){ fillPit33(ctx.gx,ctx.gz); return; }
+    if(ctx.k==='wave'){ _doAct33prev();
+      let best=null, bd=2.6; for(const n of npcs){ if(!n.duelist&&!n.away){ const d=distP(n.x,n.z); if(d<bd){ bd=d; best=n; } } }
+      if(best) bumpDisp33(best,5); return; }
+    if(ctx.k==='talk'){ _doAct33prev();
+      let best=null, bd=3.4; for(const n of npcs){ if(!n.away){ const d=distP(n.x,n.z); if(d<bd){ bd=d; best=n; } } }
+      if(best) bumpDisp33(best,3); return; }
+  }
+  _doAct33prev(); };
+window.MMC.doAct=doAct;
+
+/* ---------- 7. helpers arrive on their anchors (fresh towns) ---------- */
+if(FROM_NOTHING){ for(let i=RES_QUEUE32.length-1;i>=0;i--){ const n=npcs[RES_QUEUE32[i]];
+  if(n&&n.helper) RES_QUEUE32.splice(i,1); } }
+const HELPER_ANCHORS33={ pia:['plant','tree','slide','fountain','pool','garden','bench','swing','birdbath','poolslide'],
+  marco:['carport','garage'], stella:['treehouse','telescope','slide'] };
+function helperAnchorMet33(h){ const list=HELPER_ANCHORS33[h.helper]||[];
+  if(S.plot.some(pc=>list.indexOf(pc.t)>=0)) return true;
+  const q=S.quest;
+  if(h.helper==='marco'&&q&&q.type==='race') return true;
+  if(q&&q.giverName===h.name) return true;
+  return false; }
+setInterval(()=>{ if(!FROM_NOTHING||!V32) return;
+  for(const h of HELPERS){ if(!h.away) continue; const idx=npcs.indexOf(h);
+    if(V32.arrived.indexOf(idx)>=0) continue;   /* arrived under an earlier build — stays arrived */
+    if(helperAnchorMet33(h)) window.MMC.v32.arriveNpc32(idx); }
+},600);
+
+window.MMC.v33={ V33, entitledHp:entitledHp33, digPit:digPit33, fillPit:fillPit33,
+  pitDepthAt:pitDepthAt33, pitKey:pitKey33, diggable:diggable33,
+  dispOf:dispOf33, bumpDisp:bumpDisp33, tierCount:tierCount33, stackH:STACK_H33,
+  ghost:()=>ghost33, nextText:nextText33, carScale:CAR_SCALE33,
+  pitCount:()=>Object.keys(DIG33).length, helperAnchorMet:helperAnchorMet33 };
+</script>
+
+<script>
+/* ================= V3.3 ADDITIONS — NAME IT AND IT BECOMES IT (Dec 9, Christopher) =================
+   A. NAMING = FUNCTION. When a connected cluster of plot pieces reaches
+      building scale (4+ connected squares), the game asks what it is.
+      The NAME decides the function (keyword match): hospital → the sick
+      path there and recover; gun store → a working weapon shop (buy
+      sword tiers with coins, sell materials); home/mansion/hotel → a
+      residence (+1 arrival in a from-nothing town); shop/store → NPC
+      shoppers visit and buy; school → study visits (Intelligence hook:
+      a Learning counter + Journal, the branch system's first stub);
+      park → leisure visits; factory → slow material output; anything
+      else → a named landmark residents visit. The name floats on a sign
+      over the building, lands in the Town Journal (Journey panel), and
+      can be renamed any time from the 🏷️ Name button in Build Mode.
+   B. FAST BUILDING. Placement was already instant (no build timers
+      exist anywhere) — now better shovels also cut the coin price of
+      pieces (Bronze −10%, Silver −15%, stacking with Muse Help's 25%),
+      and Build Mode places along a DRAG: hold and sweep to run walls,
+      floors and paths in one motion, one piece per new square, until
+      the coins run out.
+   C. ROADS. The ☰ Menu gains 🛣️ Roads: drag on open grass to lay a
+      road strip in one sweep — every 3rd tile costs 1 🪨 stone. Cars
+      are faster (16.5 → 21.5 top speed) and steer keener on road tiles.
+      (There is no NPC car traffic in the game — every car is the
+      player's — so "NPC cars prefer roads" has nothing to act on yet;
+      the road bonus is the player's, honestly noted.)
+   D. DRIVING FUN. Steering is tight at low speed (rate 2.3) and calms
+      at speed (1.45); roads add grip. The chase camera adds a gentle
+      speed FOV (up to +9 at full tilt) — subtle, and identical on road
+      and grass, so the surface never changes the camera. */
+
+/* ---------- save additions (append-only) ---------- */
+if(!Array.isArray(S.v33.structures)) S.v33.structures=[];
+if(!Array.isArray(S.v33.journal)) S.v33.journal=[];
+if(!Array.isArray(S.v33.roads)) S.v33.roads=[];
+if(!S.v33.nameSkip||typeof S.v33.nameSkip!=='object') S.v33.nameSkip={};
+if(typeof S.v33.intel!=='number') S.v33.intel=0;
+const ST33=S.v33.structures;
+function journal33(txt){ S.v33.journal.push(txt); if(S.v33.journal.length>40) S.v33.journal.splice(0,S.v33.journal.length-40); if(!visitMode) saveGame(); }
+
+/* ---------- A. naming = function ---------- */
+const KIND33={
+  hospital:{ic:'🏥', blurb:'residents come here to get better'},
+  gunstore:{ic:'🔫', blurb:'a weapon shop — buy sword tiers, sell materials'},
+  home:{ic:'🏠', blurb:'a residence — someone calls it home'},
+  hotel:{ic:'🏨', blurb:'visitors stay here — and a new face joins town'},
+  shop:{ic:'🛒', blurb:'neighbors stop by and buy things'},
+  school:{ic:'🎓', blurb:'study visits grow Learning (Intelligence) here'},
+  park:{ic:'🌳', blurb:'neighbors come here to relax'},
+  factory:{ic:'🏭', blurb:'slowly produces building materials'},
+  landmark:{ic:'⭐', blurb:'a named landmark — neighbors visit it'},
+};
+function matchKind33(name){ const s=(' '+name.toLowerCase()+' ');
+  if(/hospital|clinic|doctor|medical|health/.test(s)) return 'hospital';
+  if(/gun|weapon|armory|armour|ammo|sword/.test(s)) return 'gunstore';
+  if(/school|college|university|academy|library/.test(s)) return 'school';
+  if(/factory|mill|plant|works|forge/.test(s)) return 'factory';
+  if(/hotel|inn|motel|lodge/.test(s)) return 'hotel';
+  if(/park|garden|playground|plaza/.test(s)) return 'park';
+  if(/shop|store|market|bakery|cafe|café|deli|boutique|mall/.test(s)) return 'shop';
+  if(/home|house|mansion|cabin|apartment|condo|villa|cottage|castle/.test(s)) return 'home';
+  return 'landmark'; }
+function cellOfKey33(k){ const p=k.split(','); return {cx:+p[0], cz:+p[1]}; }
+function anchorWorld33(st){ const a=cellOfKey33(st.anchorKey); const c=cellCenter(a.cx,a.cz);
+  let top=0; for(const pc of S.plot){ if(st.cells.indexOf(pc.x+','+pc.z)>=0){ const def=PIECE_BY_ID[pc.t];
+    if(def) top=Math.max(top, tierBaseY33(def.tier)+(pc.lv||0)*STACK_H33+1.7); } }
+  return {x:c.x, z:c.z, topY:top}; }
+function signFor33(st){ if(st._sign){ scene.remove(st._sign); st._sign=null; }
+  const sp=nameSprite(KIND33[st.kind].ic+' '+st.name); const a=anchorWorld33(st);
+  sp.position.set(a.x, a.topY+1.3, a.z); scene.add(sp); st._sign=sp; }
+function clusters33(){ const cellMap={}; S.plot.forEach(pc=>{ cellMap[pc.x+','+pc.z]=true; });
+  const seen={}, out=[];
+  for(const k in cellMap){ if(seen[k]) continue; const cells=[]; const stack=[k]; seen[k]=true;
+    while(stack.length){ const cur=stack.pop(); cells.push(cur); const cc=cellOfKey33(cur);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(d=>{ const nk=(cc.cx+d[0])+','+(cc.cz+d[1]);
+        if(cellMap[nk]&&!seen[nk]){ seen[nk]=true; stack.push(nk); } }); }
+    out.push(cells); }
+  return out; }
+function centroidKey33(cells){ let x=0,z=0; cells.forEach(k=>{ const c=cellOfKey33(k); x+=c.cx; z+=c.cz; });
+  const mx=Math.round(x/cells.length), mz=Math.round(z/cells.length);
+  let best=cells[0], bd=1e9; cells.forEach(k=>{ const c=cellOfKey33(k); const d=(c.cx-mx)*(c.cx-mx)+(c.cz-mz)*(c.cz-mz); if(d<bd){ bd=d; best=k; } });
+  return best; }
+function grantArrival33(st){ if(visitMode) return;
+  const awayIdx=npcs.findIndex(n=>!n.duelist&&n.away);
+  if(awayIdx>=0&&window.MMC.v32&&window.MMC.v32.arriveNpc32){ window.MMC.v32.arriveNpc32(awayIdx);
+    journal33(KIND33[st.kind].ic+' '+st.name+' — '+(npcs[awayIdx].name||'a neighbor')+' moved in!'); }
+  else journal33(KIND33[st.kind].ic+' '+st.name+' is ready for its first resident.'); }
+function applyName33(cells, anchorKey, name, existing){
+  const kind=matchKind33(name);
+  if(existing){ existing.name=name; existing.kind=kind; signFor33(existing);
+    journal33('🏷️ Renamed: '+KIND33[kind].ic+' '+name+' — '+KIND33[kind].blurb+'.');
+    toast('🏷️ '+name+' — '+KIND33[kind].blurb+'!',3000); if(!visitMode) saveGame(); return existing; }
+  const st={id:'s'+Date.now(), name:name, kind:kind, cells:cells.slice(), anchorKey:anchorKey};
+  ST33.push(st); signFor33(st);
+  journal33(KIND33[kind].ic+' '+name+' — '+KIND33[kind].blurb+'.');
+  if(kind==='home'||kind==='hotel') grantArrival33(st);
+  toast(KIND33[kind].ic+' '+name+'! '+('It is now: '+KIND33[kind].blurb)+'.',3600);
+  if(!visitMode) saveGame(); return st; }
+/* the name sheet */
+document.head.insertAdjacentHTML('beforeend','<style>'
++'#nameSheet33 .chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:8px 0}'
++'#nameSheet33 .chips button{border:2px solid #c6cdf5;background:#eef1ff;color:#26306b;font-weight:900;font-size:14px;border-radius:999px;padding:7px 12px;font-family:inherit;cursor:pointer}'
++'#nameInput33{width:100%;box-sizing:border-box;font-family:inherit;font-weight:800;font-size:18px;padding:11px;border:3px solid #26306b;border-radius:12px;margin:6px 0 10px;text-align:center}'
++'#roadBar33{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:30;background:rgba(20,26,52,.94);color:#fff;border:2px solid #ffd94d;border-radius:999px;padding:8px 8px 8px 15px;font-weight:800;font-size:14px;display:none;align-items:center;gap:9px;max-width:92vw}'
++'#roadBar33 button{border:none;background:#ff5d5d;color:#fff;font-weight:900;border-radius:50%;width:30px;height:30px;font-size:15px;cursor:pointer;font-family:inherit;flex:none}'
++'</style>');
+document.body.insertAdjacentHTML('beforeend',
+ '<div class="sheetWrap" id="nameSheet33"><div class="bk"></div><div class="sheet">'
++'<h2>🏷️ What did you build?</h2><div class="sub">Name it — and the name decides what it DOES.</div>'
++'<div class="chips" id="nameChips33"></div>'
++'<input id="nameInput33" maxlength="28" placeholder="…or type your own name">'
++'<button class="bigbtn" id="btnNameSave33">✔ Name it!</button>'
++'<button class="bigbtn gray" id="btnNameLater33">Later</button>'
++'</div></div>'
++'<div class="sheetWrap" id="gunSheet33"><div class="bk"></div><div class="sheet"><h2 id="gunTitle33">🔫 Gun Store</h2><div class="sub">Sword tiers for coins — and we buy your spare materials.</div><div id="gunBody33"></div><button class="bigbtn gray" id="btnGunClose33">Close</button></div></div>'
++'<div id="roadBar33"><span>🛣️ Road mode — drag on grass to lay road · 1 🪨 per 3 tiles</span><button id="btnRoadDone33">✕</button></div>');
+['Hospital','Gun Store','Home','Shop','School','Park','Factory','Hotel'].forEach(nm=>{
+  const b=document.createElement('button'); b.textContent=nm;
+  b.onclick=()=>{ $('nameInput33').value=nm; }; $('nameChips33').append(b); });
+let namePending33=null;
+function openNameSheet33(cells, anchorKey, existing){ namePending33={cells:cells, anchorKey:anchorKey, existing:existing||null};
+  $('nameInput33').value=existing? existing.name : '';
+  document.querySelector('#nameSheet33 h2').textContent=existing? '🏷️ Rename your building' : '🏷️ What did you build?';
+  $('nameSheet33').style.display='block'; sheetOpen='nameSheet33'; }
+function closeNameSheet33(){ $('nameSheet33').style.display='none'; if(sheetOpen==='nameSheet33') sheetOpen=null; namePending33=null; }
+$('btnNameLater33').onclick=()=>{ if(namePending33&&!namePending33.existing)
+    S.v33.nameSkip[namePending33.anchorKey]=namePending33.cells.length;
+  if(!visitMode) saveGame(); closeNameSheet33(); };
+$('btnNameSave33').onclick=()=>{ if(!namePending33) return;
+  const nm=$('nameInput33').value.trim()||'My Building';
+  applyName33(namePending33.cells, namePending33.anchorKey, nm, namePending33.existing);
+  closeNameSheet33(); };
+document.querySelector('#nameSheet33 .bk').addEventListener('click',()=>$('btnNameLater33').onclick());
+let nameQueue33=[];
+function structureCheck33(){ if(visitMode) return;
+  for(const cells of clusters33()){ if(cells.length<4) continue;
+    const anchor=centroidKey33(cells);
+    const st=ST33.find(s=>cells.indexOf(s.anchorKey)>=0);
+    if(st){ if(st.cells.length!==cells.length){ st.cells=cells.slice(); signFor33(st); if(!visitMode) saveGame(); } continue; }
+    const skip=S.v33.nameSkip[anchor]; if(skip&&cells.length<skip+2) continue;
+    if(!nameQueue33.some(q=>q.anchorKey===anchor)) nameQueue33.push({cells:cells, anchorKey:anchor}); } }
+setInterval(()=>{ if(nameQueue33.length&&!sheetOpen&&!anyPanelOpen()&&!buildMode&&!creatorOpen){
+  const q=nameQueue33.shift(); openNameSheet33(q.cells,q.anchorKey,null); } },700);
+const _placeAt33b=placeAt;
+placeAt=function(cx,cz){ _placeAt33b(cx,cz); structureCheck33(); };
+window.MMC.placeAt=placeAt;
+/* 🏷️ Name button in Build Mode: name or rename the cluster under your feet */
+{ const row=document.querySelector('#buildBar .row1');
+  if(row){ const b=document.createElement('button'); b.className='pillbtn'; b.id='btnName33'; b.textContent='🏷️ Name';
+    row.insertBefore(b, $('btnDoneBuild'));
+    b.onclick=()=>{ const cell=cellAt(player.x,player.z);
+      const cls=clusters33();
+      let target=null;
+      if(cell){ target=cls.find(c=>c.indexOf(cell.cx+','+cell.cz)>=0); }
+      if(!target&&cls.length) target=cls.slice().sort((a,b2)=>b2.length-a.length)[0];
+      if(!target||target.length<2){ toast('🏷️ Build a few connected pieces first — then name what you made!',2600); return; }
+      const anchor=centroidKey33(target);
+      const existing=ST33.find(s=>target.indexOf(s.anchorKey)>=0);
+      exitBuild(); openNameSheet33(target, existing? existing.anchorKey : anchor, existing); }; } }
+/* structures in the Journey panel + Town Journal */
+const _renderJourney33b=renderJourney;
+renderJourney=function(){ _renderJourney33b();
+  const body=$('journeyBody'); if(!body) return; let h='';
+  if(ST33.length) h+='<h3>🏷️ Your named places</h3>'+ST33.map(s=>'<p>'+KIND33[s.kind].ic+' <b>'+s.name+'</b> — '+KIND33[s.kind].blurb+'</p>').join('');
+  if(S.v33.intel) h+='<p>🎓 Learning (Intelligence): '+S.v33.intel+' study visits</p>';
+  const j=S.v33.journal; if(j.length) h+='<h3>📰 Town Journal</h3>'+j.slice(-5).map(e=>'<p>'+e+'</p>').join('');
+  if(h) body.innerHTML+=h; };
+window.MMC.renderJourney=renderJourney;
+if(!visitMode) ST33.forEach(st=>signFor33(st));
+
+/* ---------- A2. what the named places DO ---------- */
+function nearStructure33(kind,dist){ let best=null,bd=dist;
+  for(const st of ST33){ if(st.kind!==kind) continue;
+    for(const key of st.cells){ const cc=cellOfKey33(key); const c=cellCenter(cc.cx,cc.cz);
+      const d=Math.hypot(player.x-c.x,player.z-c.z); if(d<bd){ bd=d; best=st; } } } return best; }
+const sickSprite33=(()=>{ const sp=emojiSprite('🤒',0.85); sp.visible=false; scene.add(sp); return sp; })();
+let visitAge33=0, factoryT33=0;
+function makeSick33(){ const hosp=ST33.find(s=>s.kind==='hospital'); if(!hosp) return null;
+  if(npcs.some(n=>n.sick33)) return null;
+  const cands=npcs.filter(n=>!n.duelist&&!n.away&&n.state!=='ko');
+  if(!cands.length) return null;
+  const n=cands[Math.floor(Math.random()*cands.length)];
+  n.sick33=true; n.cure33=0; n.home33={x:n.home.x, z:n.home.z};
+  const a=anchorWorld33(hosp); n.home.x=a.x; n.home.z=a.z;
+  toast('🤒 '+n.name+' isn\u2019t feeling well — heading to '+hosp.name+'…',2800); return n; }
+setInterval(()=>{ if(visitMode) return;
+  /* the sick resident rides over the status-card tick's blind spot */
+  const sick=npcs.find(n=>n.sick33);
+  if(sick){ sickSprite33.visible=true;
+    sickSprite33.position.set(sick.x, 3.95*(sick.mesh.userData.scaleF||1), sick.z); }
+  else sickSprite33.visible=false;
+},150);
+setInterval(()=>{ if(visitMode||!ST33.length) return;
+  const hosp=ST33.find(s=>s.kind==='hospital');
+  let sick=npcs.find(n=>n.sick33);
+  if(!sick&&hosp&&Math.random()<0.02) sick=makeSick33();
+  if(sick){ if(hosp){ const a=anchorWorld33(hosp);
+      if(Math.hypot(sick.x-a.x,sick.z-a.z)<3.5){ sick.cure33=(sick.cure33||0)+1;
+        if(sick.cure33>=3){ sick.sick33=false; sick.cure33=0;
+          if(sick.home33){ sick.home.x=sick.home33.x; sick.home.z=sick.home33.z; sick.home33=null; }
+          bumpDisp33(sick,8); toast('🏥 '+sick.name+' recovered at '+hosp.name+'!',2600);
+          journal33('🏥 '+sick.name+' got better at '+hosp.name+'.'); } } }
+    else { sick.sick33=false; if(sick.home33){ sick.home.x=sick.home33.x; sick.home.z=sick.home33.z; sick.home33=null; } } }
+  /* visits: shoppers, park-goers, students */
+  visitAge33++;
+  for(const n of npcs){ if(!n.visit33) continue; const v=n.visit33; v.age=(v.age||0)+1;
+    if(Math.hypot(n.x-v.x,n.z-v.z)<3){ if(v.kind==='shop'){ const gain=3+Math.floor(Math.random()*4); addCoins(gain);
+        toast('🛒 A neighbor bought something at '+v.stName+'!',1800); }
+      else if(v.kind==='school'){ S.v33.intel++; if(!visitMode) saveGame();
+        toast('🎓 A study visit at '+v.stName+'! Learning: '+S.v33.intel,1800); }
+      else if(v.kind==='park'){ bumpDisp33(n,2); }
+      n.visit33=null; }
+    else if(v.age>30) n.visit33=null; }
+  if(visitAge33>=20){ visitAge33=0;
+    const spots=ST33.filter(s=>s.kind==='shop'||s.kind==='park'||s.kind==='school');
+    if(spots.length&&Math.random()<0.6){ const st=spots[Math.floor(Math.random()*spots.length)];
+      const cands=npcs.filter(n=>!n.duelist&&!n.away&&!n.sick33&&!n.visit33&&n.state!=='ko');
+      if(cands.length){ const n=cands[Math.floor(Math.random()*cands.length)]; const a=anchorWorld33(st);
+        n.visit33={x:a.x, z:a.z, kind:st.kind, stName:st.name, age:0}; n.tx=a.x; n.tz=a.z; n.wt=6; } } }
+  /* the factory hums */
+  const fac=ST33.find(s=>s.kind==='factory');
+  if(fac){ factoryT33++; if(factoryT33>=60){ factoryT33=0;
+    const mat=Math.random()<0.6?'stone':'dirt'; S.inv[mat]=(S.inv[mat]||0)+1; updateInv(); if(!visitMode) saveGame();
+    toast('🏭 '+fac.name+' produced 1 '+MAT_ICON[mat]+'!',1800); } }
+  else factoryT33=0;
+},1000);
+/* the gun store: context + till */
+const _ctx33b=currentContext;
+currentContext=function(){ const c=_ctx33b();
+  if(c.k==='duel'||c.k==='help'||c.k==='dig'||c.k==='look'||c.k==='fill33') return c;
+  const st=nearStructure33('gunstore',4.2);
+  if(st&&(c.k==='use'||c.k==='wave'||c.k==='talk'||c.k==='dig33')) return {k:'gun33', ic:'🔫', lb:'GUNS', col:'#c0392b', st:st};
+  return c; };
+let gunSt33=null;
+const SELL33={dirt:1, stone:4, bronze:10, silver:18, gold:30};
+const SWORD_BUY33=[120,250,450,700];
+function renderGun33(){ const wrap=$('gunBody33'); if(!wrap||!gunSt33) return;
+  $('gunTitle33').textContent='🔫 '+gunSt33.name;
+  let h='<p style="font-weight:800">🪙 '+S.coins+' coins · 🗡️ your sword: '+SWORD_TIERS[S.swordTier].name+'</p>';
+  if(S.swordTier<4){ const price=SWORD_BUY33[S.swordTier];
+    h+='<div class="rrow"><div class="ic">🗡️</div><div class="tx">Upgrade to the '+SWORD_TIERS[S.swordTier+1].name+' Sword<br><small>'+SWORD_TIERS[S.swordTier+1].dmg+' damage per swing</small></div>'
+      +'<button id="gunBuy33" '+(S.coins<price?'disabled style="opacity:.55"':'')+'>'+price+' 🪙</button></div>'; }
+  else h+='<p style="font-weight:800">🗡️ You carry the strongest sword already!</p>';
+  h+='<h3>Sell materials</h3>';
+  for(const m in SELL33){ const have=S.inv[m]||0;
+    h+='<div class="rrow"><div class="ic">'+MAT_INFO33[m].ic+'</div><div class="tx">Sell 1 '+MAT_INFO33[m].nm+'<br><small>you have '+have+'</small></div>'
+      +'<button data-sell33="'+m+'" '+(have<1?'disabled style="opacity:.55"':'')+'>+'+SELL33[m]+' 🪙</button></div>'; }
+  wrap.innerHTML=h;
+  const bb=$('gunBuy33'); if(bb) bb.onclick=()=>{ const price=SWORD_BUY33[S.swordTier];
+    if(S.coins<price) return; S.coins-=price; S.swordTier++; refreshPlayerAvatar(); updateHUD(); if(!visitMode) saveGame();
+    toast('🗡️✨ Bought the '+SWORD_TIERS[S.swordTier].name+' Sword at '+gunSt33.name+'!',2600); renderGun33(); };
+  wrap.querySelectorAll('[data-sell33]').forEach(b=>{ b.onclick=()=>{ const m=b.getAttribute('data-sell33');
+    if((S.inv[m]||0)<1) return; S.inv[m]--; addCoins(SELL33[m]); updateInv(); renderGun33(); }; }); }
+function openGunStore33(st){ gunSt33=st; renderGun33(); $('gunSheet33').style.display='block'; sheetOpen='gunSheet33'; }
+$('btnGunClose33').onclick=()=>{ $('gunSheet33').style.display='none'; if(sheetOpen==='gunSheet33') sheetOpen=null; };
+document.querySelector('#gunSheet33 .bk').addEventListener('click',()=>$('btnGunClose33').onclick());
+const _doAct33b=doAct;
+doAct=function(){ if(!visitMode&&!creatorOpen&&!player.driving){ const ctx=currentContext();
+    if(ctx.k==='gun33'){ openGunStore33(ctx.st); return; } }
+  _doAct33b(); };
+window.MMC.doAct=doAct;
+
+/* ---------- B. fast building: tool discount + drag-place ---------- */
+const _effPrice33b=effPrice;
+effPrice=function(def){ let p=_effPrice33b(def);
+  if(V3.toolTier>=3) p=Math.max(1,Math.round(p*0.85));
+  else if(V3.toolTier===2) p=Math.max(1,Math.round(p*0.9));
+  return p; };
+function cellFromPointer33(e){ const nd=new THREE.Vector2((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  raycaster.setFromCamera(nd,camera); const pt=new THREE.Vector3();
+  if(!raycaster.ray.intersectPlane(groundPlane,pt)) return null; return cellAt(pt.x,pt.z); }
+let dragPlace33=false, lastCell33=null;
+renderer.domElement.addEventListener('pointerdown',e=>{ if(!buildMode||visitMode) return;
+  dragPlace33=true; const cell=cellFromPointer33(e); lastCell33=cell? cell.cx+','+cell.cz : null; });
+renderer.domElement.addEventListener('pointermove',e=>{ if(!dragPlace33||!buildMode||eraseMode||visitMode) return;
+  const cell=cellFromPointer33(e); if(!cell) return; const k=cell.cx+','+cell.cz;
+  if(k===lastCell33) return; lastCell33=k;
+  const def=PIECE_BY_ID[selPiece]; if(!def) return;
+  const hasCrafted=S.crafted&&S.crafted[selPiece]>0;
+  if(!hasCrafted&&S.coins<effPrice(def)) return;   /* out of coins: stop quietly, no toast spam */
+  placeAt(cell.cx,cell.cz); });
+addEventListener('pointerup',()=>{ dragPlace33=false; });
+
+/* ---------- C + D. roads and driving feel ---------- */
+function onRoad33(x,z){ return S.v33.roads.indexOf(Math.floor(x/2)+','+Math.floor(z/2))>=0; }
+window.__mmcTop33=function(car){ return onRoad33(car.x,car.z)? 21.5 : 16.5; };
+window.__mmcSteer33=function(car){ const sp=Math.abs(car.speed||0);
+  let rate=sp<6? 2.3 : (sp<12? 1.8 : 1.45);
+  if(onRoad33(car.x,car.z)) rate+=0.25; return rate; };
+const _cam33b=window.__mmcCam31;
+window.__mmcCam31=function(dt,t){ _cam33b(dt,t);
+  if(player.driving){ const boost=Math.min(9,Math.abs(player.driving.speed||0)*0.45);
+    const want=(V31.view==='close'?58:62)+boost;
+    if(Math.abs(camera.fov-want)>0.05){ camera.fov=lerp(camera.fov,want,1-Math.pow(0.001,dt)); camera.updateProjectionMatrix(); } } };
+const roadMat33=(()=>{ const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  g.fillStyle='#3a3f4a'; g.fillRect(0,0,128,128);
+  g.fillStyle='rgba(255,255,255,.14)'; g.fillRect(0,0,128,5); g.fillRect(0,123,128,5);
+  g.fillStyle='#ffd94d'; g.fillRect(60,4,8,44); g.fillRect(60,80,8,44);
+  return new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(c)}); })();
+function addRoadMesh33(gx,gz){ const m=new THREE.Mesh(new THREE.PlaneGeometry(2.02,2.02), roadMat33);
+  m.rotation.x=-Math.PI/2; m.position.set(gx*2+1,0.016,gz*2+1); scene.add(m); return m; }
+S.v33.roads.forEach(k=>{ const p=k.split(','); addRoadMesh33(+p[0],+p[1]); });
+function layable33(gx,gz){ if(visitMode) return false;
+  const cx=gx*2+1, cz=gz*2+1;
+  if(Math.abs(cx)>69||Math.abs(cz)>69) return false;
+  if(Math.abs(cx)<5.4||Math.abs(cz)<5.4) return false;
+  if(Math.abs(Math.abs(cx)-46)<4.4||Math.abs(Math.abs(cz)-46)<4.4) return false;
+  if(cx>PLOT.x0-1&&cx<PLOT.x1+1&&cz>PLOT.z0-1&&cz<PLOT.z1+1) return false;
+  if(Math.abs(cx-10)<12.5&&Math.abs(cz-10)<12.5) return false;
+  if(DIG33[gx+','+gz]) return false;
+  for(const c of colliders){ if(cx>c.x0-0.5&&cx<c.x1+0.5&&cz>c.z0-0.5&&cz<c.z1+0.5) return false; }
+  for(const p of digPatches){ if(Math.hypot(cx-p.x,cz-p.z)<2.6) return false; }
+  if(_groundHeight33(cx,cz)>0) return false;
+  return true; }
+let roadMode33=false, roadDrag33=false, lastRoadTile33=null, roadPending33=0, roadWarned33=false;
+function layRoadTile33(gx,gz){ const k=gx+','+gz;
+  if(S.v33.roads.indexOf(k)>=0||!layable33(gx,gz)) return false;
+  if(roadPending33>=2){ if((S.inv.stone||0)<1){ if(!roadWarned33){ roadWarned33=true;
+      toast('🛣️ Road crew paused — 1 🪨 stone paves the next 3 tiles. Dig some up!',2400); } return false; }
+    S.inv.stone--; roadPending33=0; updateInv(); }
+  else roadPending33++;
+  S.v33.roads.push(k); addRoadMesh33(gx,gz); if(!visitMode) saveGame(); return true; }
+function layRoadAt33(e){ const nd=new THREE.Vector2((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  raycaster.setFromCamera(nd,camera); const pt=new THREE.Vector3();
+  if(!raycaster.ray.intersectPlane(groundPlane,pt)) return;
+  const gx=Math.floor(pt.x/2), gz=Math.floor(pt.z/2);
+  if(lastRoadTile33){ const dx=gx-lastRoadTile33[0], dz=gz-lastRoadTile33[1];
+    const steps=Math.max(Math.abs(dx),Math.abs(dz));
+    for(let i=1;i<=steps;i++) layRoadTile33(lastRoadTile33[0]+Math.round(dx*i/steps), lastRoadTile33[1]+Math.round(dz*i/steps)); }
+  else layRoadTile33(gx,gz);
+  lastRoadTile33=[gx,gz]; }
+function setRoadMode33(on){ roadMode33=on; roadDrag33=false; lastRoadTile33=null; roadWarned33=false;
+  $('roadBar33').style.display=on?'flex':'none';
+  if(on) toast('🛣️ Road mode! Drag across the grass to lay a road strip.',2400); }
+renderer.domElement.addEventListener('pointerdown',e=>{ if(!roadMode33||visitMode) return;
+  roadDrag33=true; lastRoadTile33=null; layRoadAt33(e); });
+renderer.domElement.addEventListener('pointermove',e=>{ if(roadDrag33&&roadMode33) layRoadAt33(e); });
+addEventListener('pointerup',()=>{ roadDrag33=false; });
+$('btnRoadDone33').onclick=()=>setRoadMode33(false);
+const _input33b=inputVector;
+inputVector=function(){ if(roadMode33) return {x:0,y:0}; return _input33b(); };
+window.MMC.inputVector=inputVector;
+{ const grid=document.querySelector('#menuSheet .grid');
+  if(grid){ const cell=document.createElement('div'); cell.className='cell mcell'; cell.id='m33Roads';
+    cell.innerHTML='<div class="ic">🛣️</div><small><b>Roads</b><br>drag to lay road</small>';
+    grid.append(cell);
+    cell.onclick=()=>{ closeSheets(); if(buildMode) exitBuild(); setRoadMode33(true); }; } }
+/* diggable learns about roads (wrap the v3.3 original) */
+const _diggable33b=diggable33;
+diggable33=function(gx,gz){ return _diggable33b(gx,gz)&&S.v33.roads.indexOf(gx+','+gz)<0; };
+
+/* ---------- DESIGN TARGETS (Minecraft × Roblox research, Dec 9) ----------
+   Movement: Minecraft numbers — walk 4.3 u/s; the Speed Boots are the
+   sprint class at 5.6 u/s (the 9.6 boost pickup stays a power-up above
+   both). Jump: gravity is 24, so vy 7.75 gives apex 7.75²/48 ≈ 1.25 —
+   the tight Minecraft hop (Moon Jump power-up keeps its lift at 10.0).
+   Dig pacing: pit layers take real swings — layer time = hand base
+   (dirt 3.2s, stone 6.0s) ÷ the tool ladder (Old ×2, Stone ×4,
+   Bronze ×6, Silver ×8); the deep obsidian-class layer is a flat ~9s
+   and refuses every tool below Silver (gate lives in digPit33).
+   Armor bulk: equipped armor widens the PLAYER only (hitbox is the
+   position point — unchanged): bronze +4%, silver +12%, gold +16% on
+   top of the v3.1 presence scale (1.28 wide). The full ladder for when
+   those armors arrive: iron/steel +8%, platinum +20%, diamond +25% cap.
+   NPCs never bulk — it is a player-only status signal, and the first
+   step of the growth ladder (gym/muscle visuals come later). */
+window.__mmcWalkSpeed=function(){ return (S.shop&&S.shop.own&&S.shop.own.boots)?5.6:4.3; };
+window.__mmcJumpV=function(){ return (S.shop&&S.shop.own&&S.shop.own.moonjump)?10.0:7.75; };
+function pitDigTime33(layer){ if(layer>=3) return 9;
+  const mult=[2,4,6,8][V3.toolTier]||2; return (layer===1?3.2:6.0)/mult; }
+const ARMOR_BULK33={bronze:1.04, silver:1.12, gold:1.16};
+function applyArmorBulk33(){ const b=ARMOR_BULK33[(S.gear&&S.gear.armor)||'']||1;
+  playerMesh.scale.set(1.28*b, 1.22, 1.28*b); }
+const _refreshAvatar33b=refreshPlayerAvatar;
+refreshPlayerAvatar=function(){ _refreshAvatar33b(); applyArmorBulk33(); };
+window.MMC.refreshPlayerAvatar=refreshPlayerAvatar;
+applyArmorBulk33();
+
+Object.assign(window.MMC.v33,{ camera: camera, scene: scene, structures:ST33, matchKind:matchKind33, clusters:clusters33,
+  pitDigTime:pitDigTime33, armorBulk:()=>playerMesh.scale.x/1.28,
+  openNameSheet:openNameSheet33, applyName:applyName33, makeSick:makeSick33,
+  nearStructure:nearStructure33, onRoad:onRoad33, layRoadTile:layRoadTile33,
+  setRoadMode:setRoadMode33, get roadMode(){ return roadMode33; },
+  openGunStore:openGunStore33, journal:()=>S.v33.journal.slice(),
+  diggable:(gx,gz)=>diggable33(gx,gz),
+  anchorWorld:anchorWorld33, signFor:signFor33 });
+</script>
+
 </body>
+
 </html>
